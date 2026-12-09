@@ -1,0 +1,44 @@
+﻿# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+
+# Virtual environment
+.venv/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Databases
+database/*.sqlite
+database/*.sqlite3
+database/*.db
+database/*.db-wal
+database/*.db-shm
+
+# Generated output
+output/logs/*
+output/traces/*
+evals/reports/*
+
+# OS and editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Test and coverage
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Build artifacts
+dist/
+build/
+*.egg-info/
+
+# Keep empty folders in Git
+!.gitkeep
