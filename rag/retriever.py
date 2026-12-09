@@ -63,6 +63,10 @@ class LexicalRetriever:
         df = self._doc_freq.get(term, 0)
         return math.log(1 + (self._n_docs - df + 0.5) / (df + 0.5))
 
+    def idf(self, term: str) -> float:
+        """Public access to a term weight, used to pick the best sentence."""
+        return self._idf(term)
+
     def _score_doc(self, query_terms: list[str], doc_index: int) -> float:
         tokens = self._doc_tokens[doc_index]
         if not tokens:
@@ -102,3 +106,4 @@ class LexicalRetriever:
         scored = [s for s in scored if s.score > 0.0]
         scored.sort(key=lambda s: (-s.score, s.chunk.chunk_id))
         return scored[:top_k]
+

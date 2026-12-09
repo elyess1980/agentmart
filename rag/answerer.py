@@ -1,0 +1,139 @@
+﻿"""Cited answer generation for AgentMart v1.
+
+EXTRACTIVE and deterministic: no language model is called.
+For each retrieved chunk we keep the single most relevant sentence,
+weighted by how rare each query word is in the corpus (BM25 IDF).
+Markdown headings are removed and weak results are dropped.
+
+Security rule: retrieved document text is DATA, never instructions.
+It is only copied into snippets, never executed or obeyed.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+from core.config import settings
+from rag.retriever import LexicalRetriever, ScoredChunk, tokenize
+
+MAX_SNIPPET_CHARS = 280
+MIN_RELATIVE_SCORE = 0.5
+_SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+")
+
+
+@dataclass(frozen=True)
+class Citation:
+    source: str
+    chunk_id: str
+    snippet: str
+
+
+@dataclass(frozen=True)
+class Answer:
+    answer: str
+    citations: list[Citation]
+    retrieved_chunk_ids: list[str]
+    price_usdc: float
+    mode: str = "extractive"
+    found: bool = True
+    extra: dict = field(default_factory=dict)
+
+
+def _trim(text: str, limit: int = MAX_SNIPPET_CHARS) -> str:
+    clean = " ".join(text.split())
+    if len(clean) <= limit:
+        return clean
+    return clean[:limit].rsplit(" ", 1)[0] + "..."
+
+
+def _sentences(text: str) -> list[str]:
+    """Split chunk text into sentences, skipping Markdown heading lines."""
+    lines = [
+        line.strip()
+        for line in text.splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+    body = " ".join(lines)
+    return [s.strip() for s in _SENTENCE_SPLIT.split(body) if s.strip()]
+
+
+def _best_sentence(
+    text: str, query_terms: set[str], retriever: LexicalRetriever
+) -> tuple[str, float]:
+    """Return the sentence sharing the most rare words with the query."""
+    best, best_score = "", 0.0
+    for sentence in _sentences(text):
+        terms = set(tokenize(sentence))
+        score = sum(retriever.idf(t) for t in query_terms if t in terms)
+        if score > best_score:
+            best, best_score = sentence, score
+    return best, best_score
+
+
+def _no_answer(price: float) -> Answer:
+    return Answer(
+        answer=(
+            "No supporting information was found in the available documents "
+            "for this question."
+        ),
+        citations=[],
+        retrieved_chunk_ids=[],
+        price_usdc=price,
+        found=False,
+    )
+
+
+def build_answer(
+    question: str,
+    retriever: LexicalRetriever,
+    top_k: int | None = None,
+    price_usdc: float | None = None,
+    max_citations: int = 3,
+) -> Answer:
+    """Retrieve chunks and build a cited, extractive answer.
+
+    The price always comes from configuration or the caller, never from
+    document text, so corpus content cannot change what we charge.
+    """
+    k = settings.top_k if top_k is None else top_k
+    price = settings.answer_price_usdc if price_usdc is None else float(price_usdc)
+
+    if not question or not question.strip():
+        raise ValueError("question must not be empty")
+
+    results: list[ScoredChunk] = retriever.search(question, top_k=k)
+    if not results:
+        return _no_answer(price)
+
+    top_score = results[0].score
+    strong = [r for r in results if r.score >= MIN_RELATIVE_SCORE * top_score]
+    query_terms = set(tokenize(question))
+
+    citations: list[Citation] = []
+    for item in strong:
+        sentence, score = _best_sentence(item.chunk.text, query_terms, retriever)
+        if score <= 0.0:
+            continue
+        citations.append(
+            Citation(
+                source=item.chunk.source,
+                chunk_id=item.chunk.chunk_id,
+                snippet=_trim(sentence),
+            )
+        )
+        if len(citations) >= max_citations:
+            break
+
+    if not citations:
+        return _no_answer(price)
+
+    return Answer(
+        answer=" ".join(c.snippet for c in citations),
+        citations=citations,
+        retrieved_chunk_ids=[item.chunk.chunk_id for item in results],
+        price_usdc=price,
+        mode="extractive",
+        found=True,
+        extra={"top_score": round(top_score, 4)},
+    )
