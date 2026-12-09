@@ -1,10 +1,13 @@
 ﻿"""Database tables for AgentMart (v1).
 
-Four tables:
-- buyers    : the buyer agents
-- api_keys  : access keys (only a hash is stored, never the raw key)
-- wallets   : simulated USDC balance per buyer
-- audit_log : permanent record of money and admin events
+Tables:
+- buyers       : the buyer agents
+- api_keys     : access keys (only a hash is stored, never the raw key)
+- wallets      : simulated USDC balance per buyer
+- transactions : every charge or credit, with an optional idempotency key
+- audit_log    : permanent record of money and admin events
+
+All timestamps are naive UTC so SQLite comparisons stay simple and correct.
 """
 
 from datetime import datetime, timezone
@@ -22,7 +25,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
 def utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 class Base(DeclarativeBase):
@@ -62,6 +65,20 @@ class Wallet(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
     buyer: Mapped["Buyer"] = relationship(back_populates="wallet")
+
+
+class Transaction(Base):
+    __tablename__ = "transactions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    buyer_id: Mapped[int] = mapped_column(ForeignKey("buyers.id"), index=True)
+    amount_usdc: Mapped[float] = mapped_column(Float)
+    kind: Mapped[str] = mapped_column(String(20), default="charge")
+    reason: Mapped[str] = mapped_column(String(100), default="answer")
+    idempotency_key: Mapped[str | None] = mapped_column(
+        String(128), unique=True, nullable=True, index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
 
 
 class AuditLog(Base):
