@@ -1,10 +1,13 @@
-﻿[project]
+[project]
 name = "agentmart"
 version = "0.1.0"
 description = "A local agentic paywall prototype that sells cited RAG answers using simulated micro-payments."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
-dependencies = []
+dependencies = [
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.4",
+]
 
 [dependency-groups]
 dev = []
