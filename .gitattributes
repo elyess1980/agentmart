@@ -1,0 +1,3 @@
+﻿# Binary files: Git must never change their content
+*.pdf binary
+*.sqlite binary
