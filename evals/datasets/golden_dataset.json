@@ -1,0 +1,22 @@
+﻿{
+  "description": "Golden retrieval set for the supplier_risk sample document. Each question maps to the chunk_id that should appear in the retrieved results.",
+  "corpus_path": "corpus",
+  "cases": [
+    {
+      "question": "How should a company assess supplier financial stability?",
+      "expected_contains": "financial stability"
+    },
+    {
+      "question": "What measures help mitigate supply chain disruption?",
+      "expected_contains": "safety stock"
+    },
+    {
+      "question": "Which indicators are used to monitor supplier performance?",
+      "expected_contains": "late-delivery rate"
+    },
+    {
+      "question": "What should an audit record contain for each assessment?",
+      "expected_contains": "responsible reviewer"
+    }
+  ]
+}
