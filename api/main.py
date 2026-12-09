@@ -1,7 +1,12 @@
 ﻿"""FastAPI application factory for AgentMart.
 
-Version 1 exposes a health check and the paid /answer endpoint.
-The corpus is ingested once at startup and kept in memory.
+Version 1 exposes:
+- GET  /healthz
+- POST /answer (API-key paywall)
+
+Middlewares (outermost first):
+- RequestIdMiddleware : adds X-Request-ID to every response
+- RateLimitMiddleware : per-API-key, in-memory, 429 when exceeded
 """
 
 from contextlib import asynccontextmanager
@@ -9,6 +14,8 @@ from pathlib import Path
 
 from fastapi import FastAPI
 
+from api.middleware.ratelimit import RateLimitMiddleware
+from api.middleware.request_id import RequestIdMiddleware
 from api.routes.answer import router as answer_router
 from core.config import settings
 from rag.ingestion_pipeline import ingest_directory
@@ -32,6 +39,9 @@ def create_app() -> FastAPI:
         version="0.1.0",
         lifespan=lifespan,
     )
+
+    app.add_middleware(RateLimitMiddleware)
+    app.add_middleware(RequestIdMiddleware)
 
     @app.get("/healthz")
     def healthz() -> dict:

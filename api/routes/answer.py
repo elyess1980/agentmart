@@ -27,6 +27,7 @@ from api.schemas.answer import (
 )
 from core.config import settings
 from core.db.models import Buyer, Transaction
+from governance.audit import record_refusal
 from payments import wallet as w
 from rag.answerer import build_answer
 
@@ -84,6 +85,12 @@ def post_answer(
     existing = _find_existing(db, internal_key)
 
     if existing is not None and existing.reason != transaction_reason:
+        record_refusal(
+            db,
+            event_type="idempotency_conflict",
+            detail=f"buyer_id={buyer.id} key_reused",
+            buyer_id=buyer.id,
+        )
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Idempotency key was already used for a different question.",
@@ -93,12 +100,24 @@ def post_answer(
         balance = w.get_balance(db, buyer.id)
 
         if balance < price:
+            record_refusal(
+                db,
+                event_type="payment_insufficient_funds",
+                detail=f"balance={balance} price={price}",
+                buyer_id=buyer.id,
+            )
             raise HTTPException(
                 status_code=status.HTTP_402_PAYMENT_REQUIRED,
                 detail=f"Insufficient funds: balance={balance}, price={price}.",
             )
 
         if w.spent_today(db, buyer.id) + price > settings.daily_spend_cap_usdc:
+            record_refusal(
+                db,
+                event_type="payment_daily_cap",
+                detail=f"spent_today={w.spent_today(db, buyer.id)} price={price}",
+                buyer_id=buyer.id,
+            )
             raise HTTPException(
                 status_code=status.HTTP_402_PAYMENT_REQUIRED,
                 detail="Daily spend cap reached for this buyer.",
@@ -168,3 +187,4 @@ def post_answer(
             replayed=charge.replayed,
         ),
     )
+
