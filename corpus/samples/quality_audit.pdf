@@ -1,0 +1,32 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+5 0 obj
+<< /Length 834 >>
+stream
+BT /F1 12 Tf 14 TL 72 720 Td (Quality Audit Procedure \(Sample\)) Tj T* () Tj T* (Scope) Tj T* (A quality audit checks whether a supplier follows the agreed process.) Tj T* (It covers incoming inspection, production control, and final release.) Tj T* () Tj T* (Audit frequency) Tj T* (Critical suppliers are audited once a year.) Tj T* (Standard suppliers are audited every three years.) Tj T* (An unplanned audit is triggered by a major customer complaint.) Tj T* () Tj T* (Findings) Tj T* (A major finding means the process failed and the product may be affected.) Tj T* (A minor finding means the process was not followed but the product is safe.) Tj T* (The supplier must send a corrective action plan within thirty days.) Tj T* () Tj T* (Closure) Tj T* (A finding is closed only after the auditor verifies the evidence.) Tj T* ET
+endstream
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000000311 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+1196
+%%EOF
