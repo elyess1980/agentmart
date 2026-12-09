@@ -1,7 +1,8 @@
-﻿"""Measure retrieval quality with Recall@k on the golden dataset.
+﻿"""Measure retrieval quality on the golden dataset.
 
-For each question we check whether the expected text appears inside any of
-the top-k retrieved chunks. Recall@k is the fraction of questions where it does.
+Reports Recall@1, Recall@3, Recall@5 and MRR, overall and by question kind.
+The decision thresholds use Recall@3 because the corpus is still small.
+This script reports a verdict but does not fail: it is a measurement step.
 """
 
 import json
@@ -11,43 +12,62 @@ from rag.ingestion_pipeline import ingest_directory
 from rag.retriever import LexicalRetriever
 
 GOLDEN_PATH = Path("evals/datasets/golden_dataset.json")
-TOP_K = 5
-PASS_THRESHOLD = 0.75
+KS = (1, 3, 5)
+DECISION_K = 3
+
+
+def recall_at(ranks: list[int | None], k: int) -> float:
+    if not ranks:
+        return 0.0
+    return sum(1 for r in ranks if r is not None and r <= k) / len(ranks)
 
 
 def main() -> None:
     data = json.loads(GOLDEN_PATH.read_text(encoding="utf-8-sig"))
-    corpus_path = Path(data.get("corpus_path", "corpus"))
     cases = data["cases"]
 
-    chunks = ingest_directory(corpus_path)
+    chunks = ingest_directory(Path(data.get("corpus_path", "corpus")))
     retriever = LexicalRetriever(chunks)
 
-    hits = 0
-    print("Retrieval evaluation (Recall@%d)" % TOP_K)
-    print("-" * 48)
+    print(f"Corpus: {len({c.source for c in chunks})} documents, {len(chunks)} chunks")
+    print("-" * 60)
+
+    ranks: list[int | None] = []
+    kinds: list[str] = []
 
     for case in cases:
-        question = case["question"]
         needle = case["expected_contains"].lower()
-        results = retriever.search(question, top_k=TOP_K)
-        found = any(needle in r.chunk.text.lower() for r in results)
-        hits += 1 if found else 0
-        status = "HIT " if found else "MISS"
-        print(f"[{status}] {question}")
+        results = retriever.search(case["question"], top_k=max(KS))
+        rank = None
+        for position, item in enumerate(results, start=1):
+            if needle in item.chunk.text.lower():
+                rank = position
+                break
+        ranks.append(rank)
+        kinds.append(case.get("kind", "direct"))
+        label = f"rank {rank}" if rank else "MISS  "
+        print(f"[{label}] [{kinds[-1]:7}] {case['question']}")
 
-    recall = hits / len(cases) if cases else 0.0
-    print("-" * 48)
-    print(f"Recall@{TOP_K}: {recall:.2f} ({hits}/{len(cases)})")
+    print("-" * 60)
+    for k in KS:
+        print(f"Recall@{k}: {recall_at(ranks, k):.2f}")
+    mrr = sum((1 / r) if r else 0.0 for r in ranks) / len(ranks)
+    print(f"MRR     : {mrr:.2f}")
 
-    if recall < PASS_THRESHOLD:
-        raise SystemExit(
-            f"Recall@{TOP_K}={recall:.2f} is below the {PASS_THRESHOLD:.2f} threshold."
-        )
+    print("-" * 60)
+    for kind in sorted(set(kinds)):
+        subset = [r for r, k in zip(ranks, kinds) if k == kind]
+        print(f"Recall@{DECISION_K} for {kind:7}: {recall_at(subset, DECISION_K):.2f} ({len(subset)} questions)")
 
-    print("Retrieval quality meets the threshold.")
+    decision = recall_at(ranks, DECISION_K)
+    print("-" * 60)
+    if decision >= 0.85:
+        print(f"Verdict: Recall@{DECISION_K}={decision:.2f}. Keep BM25 for v1.")
+    elif decision >= 0.75:
+        print(f"Verdict: Recall@{DECISION_K}={decision:.2f}. Test a hybrid (BM25 + embeddings).")
+    else:
+        print(f"Verdict: Recall@{DECISION_K}={decision:.2f}. Move to local semantic embeddings.")
 
 
 if __name__ == "__main__":
     main()
-
