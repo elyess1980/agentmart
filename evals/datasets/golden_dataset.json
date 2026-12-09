@@ -1,18 +1,156 @@
 ﻿{
-  "description": "Golden retrieval set. kind=direct reuses words from the document; kind=synonym avoids them on purpose.",
+  "description": "Golden retrieval and answer set for AgentMart v1. 30 questions over 10 documents. kind=direct reuses words from the document; kind=synonym avoids them on purpose.",
   "corpus_path": "corpus",
   "cases": [
-    {"kind": "direct", "question": "How should a company assess supplier financial stability?", "expected_contains": "financial stability"},
-    {"kind": "direct", "question": "What measures help mitigate supply chain disruption?", "expected_contains": "safety stock"},
-    {"kind": "direct", "question": "Which indicators are used to monitor supplier performance?", "expected_contains": "late-delivery rate"},
-    {"kind": "direct", "question": "What should an audit record contain for each assessment?", "expected_contains": "responsible reviewer"},
-    {"kind": "direct", "question": "Why can a wrong tariff code delay a shipment?", "expected_contains": "incorrect classification"},
-    {"kind": "direct", "question": "How much did demand for electric motor parts change last quarter?", "expected_contains": "grew by 8 percent"},
-    {"kind": "direct", "question": "How long does sea freight take on long routes?", "expected_contains": "four to six weeks"},
-    {"kind": "direct", "question": "What extra time is added to purchase orders to absorb delays?", "expected_contains": "lead time buffer"},
-    {"kind": "synonym", "question": "What paperwork must be kept after goods are imported?", "expected_contains": "shipping records"},
-    {"kind": "synonym", "question": "Why did copper product costs go up?", "expected_contains": "higher raw material costs"},
-    {"kind": "synonym", "question": "Which region is expanding assembly capacity fastest?", "expected_contains": "eastern europe shows"},
-    {"kind": "synonym", "question": "How can a business cope when harbours are overcrowded?", "expected_contains": "booking earlier"}
+    {
+      "kind": "direct",
+      "question": "How should a company assess supplier financial stability?",
+      "expected_contains": "financial stability"
+    },
+    {
+      "kind": "direct",
+      "question": "What measures help mitigate supply chain disruption?",
+      "expected_contains": "safety stock"
+    },
+    {
+      "kind": "direct",
+      "question": "Which indicators are used to monitor supplier performance?",
+      "expected_contains": "late-delivery rate"
+    },
+    {
+      "kind": "synonym",
+      "question": "What records must a buyer keep to show they checked a supplier?",
+      "expected_contains": "responsible reviewer"
+    },
+    {
+      "kind": "direct",
+      "question": "Why can a wrong tariff code delay a shipment?",
+      "expected_contains": "incorrect classification"
+    },
+    {
+      "kind": "direct",
+      "question": "What is a binding tariff ruling and when should it be requested?",
+      "expected_contains": "binding"
+    },
+    {
+      "kind": "synonym",
+      "question": "How can a company get legal certainty about the duty rate before shipping?",
+      "expected_contains": "binding"
+    },
+    {
+      "kind": "direct",
+      "question": "How much did demand for electric motor parts change last quarter?",
+      "expected_contains": "grew by 8 percent"
+    },
+    {
+      "kind": "direct",
+      "question": "Why did copper component prices rise?",
+      "expected_contains": "higher raw material costs"
+    },
+    {
+      "kind": "synonym",
+      "question": "Which region is adding assembly capacity fastest?",
+      "expected_contains": "eastern europe shows"
+    },
+    {
+      "kind": "direct",
+      "question": "How long does sea freight take on long routes?",
+      "expected_contains": "four to six weeks"
+    },
+    {
+      "kind": "direct",
+      "question": "What extra time is added to purchase orders to absorb delays?",
+      "expected_contains": "lead time buffer"
+    },
+    {
+      "kind": "synonym",
+      "question": "How can a business cope when harbours are overcrowded?",
+      "expected_contains": "booking earlier"
+    },
+    {
+      "kind": "direct",
+      "question": "What documents must an importer keep after clearing goods?",
+      "expected_contains": "shipping records"
+    },
+    {
+      "kind": "direct",
+      "question": "What must an importer check before selling a product in Europe?",
+      "expected_contains": "declaration of conformity"
+    },
+    {
+      "kind": "synonym",
+      "question": "What can happen if an importer cannot show the required paperwork?",
+      "expected_contains": "fines or a withdrawal"
+    },
+    {
+      "kind": "direct",
+      "question": "What information does the buyer collect during supplier onboarding?",
+      "expected_contains": "company registration number"
+    },
+    {
+      "kind": "direct",
+      "question": "Who must approve a new supplier before the first order?",
+      "expected_contains": "category buyer"
+    },
+    {
+      "kind": "synonym",
+      "question": "How often are supplier approval records reviewed?",
+      "expected_contains": "every two years"
+    },
+    {
+      "kind": "direct",
+      "question": "What is cycle counting and why is it used?",
+      "expected_contains": "cycle counting"
+    },
+    {
+      "kind": "direct",
+      "question": "How is the reorder point calculated?",
+      "expected_contains": "average demand"
+    },
+    {
+      "kind": "synonym",
+      "question": "What percentage of locations must match the system before stock is considered accurate?",
+      "expected_contains": "ninety-five percent"
+    },
+    {
+      "kind": "direct",
+      "question": "What is the risk of paying a supplier in advance?",
+      "expected_contains": "goods never arrive"
+    },
+    {
+      "kind": "direct",
+      "question": "How does a letter of credit protect both buyer and seller?",
+      "expected_contains": "bank undertaking"
+    },
+    {
+      "kind": "synonym",
+      "question": "What can cause a bank to refuse payment under a letter of credit?",
+      "expected_contains": "spelling difference"
+    },
+    {
+      "kind": "direct",
+      "question": "When must a company re-screen a supplier against sanctions lists?",
+      "expected_contains": "whenever the lists are updated"
+    },
+    {
+      "kind": "direct",
+      "question": "What happens when a sanctions screening produces a true hit?",
+      "expected_contains": "blocks the transaction"
+    },
+    {
+      "kind": "synonym",
+      "question": "How does a reviewer decide if a sanctions match is real?",
+      "expected_contains": "additional identifiers"
+    },
+    {
+      "kind": "direct",
+      "question": "What triggers an unplanned quality audit?",
+      "expected_contains": "major customer complaint"
+    },
+    {
+      "kind": "direct",
+      "question": "What must a supplier send after a major audit finding?",
+      "expected_contains": "corrective action plan"
+    }
   ]
 }
