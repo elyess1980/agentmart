@@ -1,11 +1,13 @@
 ﻿"""Write refusals and admin events to the audit log.
 
 Never stores a raw API key or secret: only short reason labels.
+Amounts are stored as integer micro-USDC.
 """
 
 from sqlalchemy.orm import Session
 
 from core.db.models import AuditLog
+from core.money import to_micro
 
 
 def record_refusal(
@@ -20,7 +22,7 @@ def record_refusal(
             buyer_id=buyer_id,
             event_type=event_type,
             detail=detail[:500],
-            amount_usdc=amount_usdc,
+            amount_micro_usdc=to_micro(amount_usdc),
         )
     )
     db.commit()

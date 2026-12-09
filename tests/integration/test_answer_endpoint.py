@@ -36,7 +36,7 @@ def client_and_db():
     db.add(buyer)
     db.flush()
     db.add(ApiKey(buyer_id=buyer.id, key_hash=hash_api_key(RAW_KEY)))
-    db.add(Wallet(buyer_id=buyer.id, balance_usdc=10.0))
+    db.add(Wallet(buyer_id=buyer.id, balance_micro_usdc=10_000_000))
     db.commit()
 
     app = create_app()
@@ -138,3 +138,4 @@ def test_same_idempotency_key_with_different_question_is_rejected(client_and_db)
     assert second.status_code == 409
     assert "different question" in second.json()["detail"]
     assert db.query(Transaction).count() == 1
+

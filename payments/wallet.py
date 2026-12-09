@@ -1,6 +1,7 @@
 ﻿"""Simulated wallet operations for AgentMart v1.
 
-No real money and no blockchain. Balances are plain numbers in SQLite.
+All amounts are stored and computed as INTEGER micro-USDC.
+The API-facing USDC floats are converted only at the edges.
 
 Guarantees:
 1. Atomic: wallet update, transaction row and audit row commit together.
@@ -21,6 +22,7 @@ from sqlalchemy.orm import Session
 
 from core.config import settings
 from core.db.models import AuditLog, Buyer, Transaction, Wallet
+from core.money import to_micro, to_usdc
 
 
 class WalletError(Exception):
@@ -56,20 +58,9 @@ def _start_of_utc_day() -> datetime:
     return now.replace(hour=0, minute=0, second=0, microsecond=0)
 
 
-def _round(value: float) -> float:
-    return round(float(value), 6)
-
-
-def get_balance(session: Session, buyer_id: int) -> float:
-    wallet = session.query(Wallet).filter_by(buyer_id=buyer_id).one_or_none()
-    if wallet is None:
-        raise BuyerNotFound(f"No wallet for buyer_id={buyer_id}")
-    return _round(wallet.balance_usdc)
-
-
-def spent_today(session: Session, buyer_id: int) -> float:
+def _spent_today_micro(session: Session, buyer_id: int) -> int:
     total = (
-        session.query(func.coalesce(func.sum(Transaction.amount_usdc), 0.0))
+        session.query(func.coalesce(func.sum(Transaction.amount_micro_usdc), 0))
         .filter(
             Transaction.buyer_id == buyer_id,
             Transaction.kind == "charge",
@@ -77,13 +68,24 @@ def spent_today(session: Session, buyer_id: int) -> float:
         )
         .scalar()
     )
-    return _round(total or 0.0)
+    return int(total or 0)
+
+
+def get_balance(session: Session, buyer_id: int) -> float:
+    wallet = session.query(Wallet).filter_by(buyer_id=buyer_id).one_or_none()
+    if wallet is None:
+        raise BuyerNotFound(f"No wallet for buyer_id={buyer_id}")
+    return to_usdc(wallet.balance_micro_usdc)
+
+
+def spent_today(session: Session, buyer_id: int) -> float:
+    return to_usdc(_spent_today_micro(session, buyer_id))
 
 
 def _replay(session: Session, existing: Transaction) -> ChargeResult:
     return ChargeResult(
         transaction_id=existing.id,
-        amount_usdc=_round(existing.amount_usdc),
+        amount_usdc=to_usdc(existing.amount_micro_usdc),
         balance_after=get_balance(session, existing.buyer_id),
         replayed=True,
     )
@@ -98,14 +100,22 @@ def charge(
     daily_cap_usdc: float | None = None,
 ) -> ChargeResult:
     """Debit a buyer wallet. Raises a WalletError subclass when refused."""
-    amount = settings.answer_price_usdc if amount_usdc is None else float(amount_usdc)
-    cap = settings.daily_spend_cap_usdc if daily_cap_usdc is None else float(daily_cap_usdc)
+    amount_micro = to_micro(
+        settings.answer_price_usdc if amount_usdc is None else amount_usdc
+    )
+    cap_micro = to_micro(
+        settings.daily_spend_cap_usdc if daily_cap_usdc is None else daily_cap_usdc
+    )
 
-    if amount <= 0:
+    if amount_micro <= 0:
         raise ValueError("amount_usdc must be greater than zero")
 
     if idempotency_key:
-        seen = session.query(Transaction).filter_by(idempotency_key=idempotency_key).one_or_none()
+        seen = (
+            session.query(Transaction)
+            .filter_by(idempotency_key=idempotency_key)
+            .one_or_none()
+        )
         if seen is not None:
             return _replay(session, seen)
 
@@ -119,30 +129,34 @@ def charge(
     if wallet is None:
         raise BuyerNotFound(f"No wallet for buyer_id={buyer_id}")
 
-    if _round(wallet.balance_usdc) < _round(amount):
+    if wallet.balance_micro_usdc < amount_micro:
         raise InsufficientFunds(
-            f"balance={_round(wallet.balance_usdc)} < amount={_round(amount)}"
+            f"balance={to_usdc(wallet.balance_micro_usdc)} "
+            f"< amount={to_usdc(amount_micro)}"
         )
 
-    already = spent_today(session, buyer_id)
-    if _round(already + amount) > _round(cap):
-        raise DailyCapExceeded(f"spent_today={already} + {amount} > cap={_round(cap)}")
+    already_micro = _spent_today_micro(session, buyer_id)
+    if already_micro + amount_micro > cap_micro:
+        raise DailyCapExceeded(
+            f"spent_today={to_usdc(already_micro)} "
+            f"+ {to_usdc(amount_micro)} > cap={to_usdc(cap_micro)}"
+        )
 
     transaction = Transaction(
         buyer_id=buyer_id,
-        amount_usdc=_round(amount),
+        amount_micro_usdc=amount_micro,
         kind="charge",
         reason=reason,
         idempotency_key=idempotency_key,
     )
     session.add(transaction)
-    wallet.balance_usdc = _round(wallet.balance_usdc - amount)
+    wallet.balance_micro_usdc = wallet.balance_micro_usdc - amount_micro
     session.add(
         AuditLog(
             buyer_id=buyer_id,
             event_type="charge",
             detail=f"reason={reason} key={idempotency_key or 'none'}",
-            amount_usdc=_round(amount),
+            amount_micro_usdc=amount_micro,
         )
     )
 
@@ -150,15 +164,19 @@ def charge(
         session.commit()
     except IntegrityError:
         session.rollback()
-        seen = session.query(Transaction).filter_by(idempotency_key=idempotency_key).one_or_none()
+        seen = (
+            session.query(Transaction)
+            .filter_by(idempotency_key=idempotency_key)
+            .one_or_none()
+        )
         if seen is not None:
             return _replay(session, seen)
         raise
 
     return ChargeResult(
         transaction_id=transaction.id,
-        amount_usdc=_round(amount),
-        balance_after=_round(wallet.balance_usdc),
+        amount_usdc=to_usdc(amount_micro),
+        balance_after=to_usdc(wallet.balance_micro_usdc),
         replayed=False,
     )
 
@@ -170,18 +188,19 @@ def credit(
     reason: str = "topup",
 ) -> float:
     """Add funds to a wallet. Admin routes must check human approval first."""
-    if amount_usdc <= 0:
+    amount_micro = to_micro(amount_usdc)
+    if amount_micro <= 0:
         raise ValueError("amount_usdc must be greater than zero")
 
     wallet = session.query(Wallet).filter_by(buyer_id=buyer_id).one_or_none()
     if wallet is None:
         raise BuyerNotFound(f"No wallet for buyer_id={buyer_id}")
 
-    wallet.balance_usdc = _round(wallet.balance_usdc + amount_usdc)
+    wallet.balance_micro_usdc = wallet.balance_micro_usdc + amount_micro
     session.add(
         Transaction(
             buyer_id=buyer_id,
-            amount_usdc=_round(amount_usdc),
+            amount_micro_usdc=amount_micro,
             kind="credit",
             reason=reason,
             idempotency_key=None,
@@ -192,8 +211,8 @@ def credit(
             buyer_id=buyer_id,
             event_type="credit",
             detail=f"reason={reason}",
-            amount_usdc=_round(amount_usdc),
+            amount_micro_usdc=amount_micro,
         )
     )
     session.commit()
-    return _round(wallet.balance_usdc)
+    return to_usdc(wallet.balance_micro_usdc)

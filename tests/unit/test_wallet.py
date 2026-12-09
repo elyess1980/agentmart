@@ -24,7 +24,7 @@ def session():
     buyer = Buyer(name="test_agent", is_active=True)
     db.add(buyer)
     db.flush()
-    db.add(Wallet(buyer_id=buyer.id, balance_usdc=10.0))
+    db.add(Wallet(buyer_id=buyer.id, balance_micro_usdc=10_000_000))
     db.commit()
 
     yield db
@@ -94,3 +94,4 @@ def test_credit_adds_funds(session):
 def test_unknown_buyer_raises(session):
     with pytest.raises(w.BuyerNotFound):
         w.charge(session, 999, 0.05, daily_cap_usdc=1.0)
+

@@ -32,7 +32,7 @@ def client_and_db():
     db.add(buyer)
     db.flush()
     db.add(ApiKey(buyer_id=buyer.id, key_hash=hash_api_key(RAW_KEY)))
-    db.add(Wallet(buyer_id=buyer.id, balance_usdc=10.0))
+    db.add(Wallet(buyer_id=buyer.id, balance_micro_usdc=10_000_000))
     db.commit()
 
     app = create_app()
@@ -108,3 +108,4 @@ def test_idempotency_conflict_is_audited(client_and_db):
     assert (
         db.query(AuditLog).filter_by(event_type="idempotency_conflict").count() == 1
     )
+

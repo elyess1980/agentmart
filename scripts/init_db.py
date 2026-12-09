@@ -9,6 +9,7 @@ import secrets
 from core.config import settings
 from core.db.models import ApiKey, Base, Buyer, Wallet
 from core.db.session import SessionLocal, engine
+from core.money import to_micro
 from core.security import hash_api_key
 
 TEST_BUYER_NAME = "test_agent"
@@ -33,7 +34,7 @@ def main() -> None:
         raw_key = "am_" + secrets.token_urlsafe(24)
         session.add(ApiKey(buyer_id=buyer.id, key_hash=hash_api_key(raw_key)))
         session.add(
-            Wallet(buyer_id=buyer.id, balance_usdc=settings.default_buyer_balance_usdc)
+            Wallet(buyer_id=buyer.id, balance_micro_usdc=to_micro(settings.default_buyer_balance_usdc))
         )
         session.commit()
 
@@ -49,3 +50,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
