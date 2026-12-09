@@ -1,9 +1,11 @@
 ﻿"""Request and response schemas for the /answer endpoint."""
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class AnswerRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     question: str = Field(min_length=1, max_length=2000)
     idempotency_key: str | None = Field(default=None, max_length=128)
 

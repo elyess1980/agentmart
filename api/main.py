@@ -1,6 +1,6 @@
 ﻿"""FastAPI application factory for AgentMart.
 
-Version 1 exposes a health check and, next, the paid /answer endpoint.
+Version 1 exposes a health check and the paid /answer endpoint.
 The corpus is ingested once at startup and kept in memory.
 """
 
@@ -9,6 +9,7 @@ from pathlib import Path
 
 from fastapi import FastAPI
 
+from api.routes.answer import router as answer_router
 from core.config import settings
 from rag.ingestion_pipeline import ingest_directory
 from rag.retriever import LexicalRetriever
@@ -44,6 +45,7 @@ def create_app() -> FastAPI:
             "retriever_ready": retriever is not None,
         }
 
+    app.include_router(answer_router)
     return app
 
 

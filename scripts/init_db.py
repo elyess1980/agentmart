@@ -1,21 +1,17 @@
 ﻿"""Create the database tables and seed one test buyer.
 
 Safe to run several times: it does not duplicate the test buyer.
-The raw test API key is printed once here for local testing only.
+The raw test API key is printed once here, for local testing only.
 """
 
-import hashlib
 import secrets
 
 from core.config import settings
 from core.db.models import ApiKey, Base, Buyer, Wallet
 from core.db.session import SessionLocal, engine
+from core.security import hash_api_key
 
 TEST_BUYER_NAME = "test_agent"
-
-
-def hash_key(raw: str) -> str:
-    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
 def main() -> None:
@@ -35,7 +31,7 @@ def main() -> None:
         session.flush()
 
         raw_key = "am_" + secrets.token_urlsafe(24)
-        session.add(ApiKey(buyer_id=buyer.id, key_hash=hash_key(raw_key)))
+        session.add(ApiKey(buyer_id=buyer.id, key_hash=hash_api_key(raw_key)))
         session.add(
             Wallet(buyer_id=buyer.id, balance_usdc=settings.default_buyer_balance_usdc)
         )

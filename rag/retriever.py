@@ -19,6 +19,16 @@ from rag.ingestion_pipeline import DocumentChunk
 
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
 
+# Common query words carry almost no subject meaning. Ignoring them prevents
+# unrelated questions from matching a document only through words such as
+# "an", "the", "how", or "what".
+_QUERY_STOPWORDS = {
+    "a", "an", "and", "are", "as", "at", "be", "by", "do", "does",
+    "for", "from", "how", "i", "in", "is", "it", "of", "on", "or",
+    "the", "to", "was", "were", "what", "when", "where", "which",
+    "who", "why", "with",
+}
+
 # BM25 tuning constants. k1 controls term-frequency saturation, b controls
 # how strongly document length is penalized. These are standard defaults.
 _K1 = 1.5
@@ -95,7 +105,7 @@ class LexicalRetriever:
         if top_k <= 0:
             raise ValueError("top_k must be greater than zero")
 
-        query_terms = tokenize(query)
+        query_terms = [term for term in tokenize(query) if term not in _QUERY_STOPWORDS]
         if not query_terms or not self._chunks:
             return []
 
@@ -106,4 +116,6 @@ class LexicalRetriever:
         scored = [s for s in scored if s.score > 0.0]
         scored.sort(key=lambda s: (-s.score, s.chunk.chunk_id))
         return scored[:top_k]
+
+
 
