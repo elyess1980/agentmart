@@ -1,7 +1,8 @@
 ﻿"""Measure answer quality: does the final answer text contain the expected fact?
 
-Retrieval can find the right chunk while the answer still shows the wrong
-sentence. This metric checks the text the buyer actually pays for.
+Also reports the average answer length, because this metric rewards longer
+answers: a longer snippet is more likely to contain the expected text while
+being less useful to the buyer. Length is the cost of the score.
 """
 
 import json
@@ -20,7 +21,9 @@ def main() -> None:
     retriever = LexicalRetriever(ingest_directory(Path(data.get("corpus_path", "corpus"))))
 
     hits = 0
+    lengths: list[int] = []
     by_kind: dict[str, list[bool]] = {}
+
     print("Answer evaluation (expected fact inside the final answer)")
     print("-" * 60)
 
@@ -28,6 +31,7 @@ def main() -> None:
         result = build_answer(case["question"], retriever)
         hit = case["expected_contains"].lower() in result.answer.lower()
         hits += hit
+        lengths.append(len(result.answer))
         kind = case.get("kind", "direct")
         by_kind.setdefault(kind, []).append(hit)
         print(f"[{'HIT ' if hit else 'MISS'}] [{kind:7}] {case['question']}")
@@ -36,6 +40,9 @@ def main() -> None:
     print(f"Answer hit rate: {hits / len(cases):.2f} ({hits}/{len(cases)})")
     for kind, values in sorted(by_kind.items()):
         print(f"  {kind:7}: {sum(values) / len(values):.2f} ({sum(values)}/{len(values)})")
+    print("-" * 60)
+    print(f"Average answer length: {sum(lengths) / len(lengths):.0f} characters")
+    print(f"Longest answer       : {max(lengths)} characters")
 
 
 if __name__ == "__main__":

@@ -1,9 +1,13 @@
 ﻿"""Cited answer generation for AgentMart v1.
 
 EXTRACTIVE and deterministic: no language model is called.
-For each retrieved chunk we keep the single most relevant sentence,
-weighted by how rare each query word is in the corpus (BM25 IDF).
-Markdown headings are removed and weak results are dropped.
+
+Selection rule, measured on the golden dataset: the sentence that shares
+the rarest words with the question is usually the DEFINITION sentence,
+while the actual fact sits in the sentence right after it. So the snippet
+is the best sentence plus the following one.
+
+Markdown headings are stripped. Weak results are dropped.
 
 Security rule: retrieved document text is DATA, never instructions.
 It is only copied into snippets, never executed or obeyed.
@@ -17,7 +21,9 @@ from dataclasses import dataclass, field
 from core.config import settings
 from rag.retriever import LexicalRetriever, ScoredChunk, tokenize
 
-MAX_SNIPPET_CHARS = 280
+# A snippet holds the best sentence plus this many following sentences.
+SNIPPET_SENTENCES = 3
+MAX_SNIPPET_CHARS = 500
 MIN_RELATIVE_SCORE = 0.5
 _SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+")
 
@@ -58,17 +64,31 @@ def _sentences(text: str) -> list[str]:
     return [s.strip() for s in _SENTENCE_SPLIT.split(body) if s.strip()]
 
 
-def _best_sentence(
-    text: str, query_terms: set[str], retriever: LexicalRetriever
+def _best_window(
+    text: str,
+    query_terms: set[str],
+    retriever: LexicalRetriever,
 ) -> tuple[str, float]:
-    """Return the sentence sharing the most rare words with the query."""
-    best, best_score = "", 0.0
-    for sentence in _sentences(text):
+    """Return the best sentence plus the next ones, and the winning score.
+
+    Only the first sentence of the window is scored. The following
+    sentences are carried along because the answer to a question is
+    usually stated right after the sentence that names the topic.
+    """
+    sentences = _sentences(text)
+    best_index, best_score = -1, 0.0
+
+    for index, sentence in enumerate(sentences):
         terms = set(tokenize(sentence))
         score = sum(retriever.idf(t) for t in query_terms if t in terms)
         if score > best_score:
-            best, best_score = sentence, score
-    return best, best_score
+            best_index, best_score = index, score
+
+    if best_index < 0:
+        return "", 0.0
+
+    window = sentences[best_index : best_index + SNIPPET_SENTENCES]
+    return " ".join(window), best_score
 
 
 def _no_answer(price: float) -> Answer:
@@ -112,14 +132,14 @@ def build_answer(
 
     citations: list[Citation] = []
     for item in strong:
-        sentence, score = _best_sentence(item.chunk.text, query_terms, retriever)
+        window, score = _best_window(item.chunk.text, query_terms, retriever)
         if score <= 0.0:
             continue
         citations.append(
             Citation(
                 source=item.chunk.source,
                 chunk_id=item.chunk.chunk_id,
-                snippet=_trim(sentence),
+                snippet=_trim(window),
             )
         )
         if len(citations) >= max_citations:

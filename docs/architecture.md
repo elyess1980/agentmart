@@ -44,7 +44,7 @@ Security properties (by design)
 • Money is stored as integer micro-USDC (1 USDC = 1_000_000 micro).
 • Secrets live only in .env, which is never committed.
 
-Verified (tests passing, 51 tests)
+Verified (tests passing, 56 tests)
 
 • Money: USDC <-> micro conversion, exact storage of 0.05, round trips.
 • Wallet: debit, daily cap, idempotency, inactive buyer, unknown buyer.
@@ -64,9 +64,9 @@ Verified (tests passing, 51 tests)
 
 NOT verified / known limits
 
-• Retrieval is lexical only. Measured quality on 12 questions:
-  Recall@3 = 0.83, Answer hit rate = 0.75 (3 synonym questions fail,
-  e.g. "harbours" vs "ports"). This is the trigger for embeddings.
+• Retrieval is lexical only. Measured on 30 questions over 10 documents:
+  Recall@3 = 0.90, Answer hit rate = 0.83, average answer 436 chars.
+  5 misses: 2 retrieval (e.g. "harbours" vs "ports"), 2 filtered, 1 sentence.
 • USDC floats still exist at the API edges (input config, JSON output);
   all storage and arithmetic use integers.
 • Concurrency: two simultaneous charges with DIFFERENT idempotency keys are

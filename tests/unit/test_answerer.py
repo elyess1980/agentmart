@@ -70,7 +70,7 @@ def test_snippet_is_trimmed(retriever):
     r = LexicalRetriever([make_chunk("long-0000", "supplier " + long_text)])
     result = build_answer("supplier", r, top_k=1)
 
-    assert len(result.citations[0].snippet) <= 284
+    assert len(result.citations[0].snippet) <= 504
 
 
 def test_snippet_is_the_relevant_sentence_not_the_chunk_start():
@@ -83,7 +83,10 @@ def test_snippet_is_the_relevant_sentence_not_the_chunk_start():
     r = LexicalRetriever([make_chunk("doc-0000", text)])
     result = build_answer("mitigation measures", r, top_k=1)
 
-    assert result.citations[0].snippet == "Common mitigation measures include safety stock."
+    assert result.citations[0].snippet.startswith(
+        "Common mitigation measures include safety stock."
+    )
+    assert "Companies face many challenges" not in result.citations[0].snippet
     assert "#" not in result.answer
 
 
@@ -97,3 +100,5 @@ def test_weak_results_are_dropped():
     result = build_answer("supplier risk assessment", r, top_k=5)
 
     assert [c.chunk_id for c in result.citations] == ["strong-0000"]
+
+
