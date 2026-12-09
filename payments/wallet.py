@@ -7,16 +7,19 @@ Guarantees:
 1. Atomic: wallet update, transaction row and audit row commit together.
 2. Daily cap: a buyer cannot spend more than the cap in one UTC day.
 3. Idempotent: the same idempotency key never charges twice.
+4. No lost update: the balance is decremented by the database itself
+   (UPDATE ... SET balance = balance - amount WHERE balance >= amount),
+   so two concurrent charges with DIFFERENT keys cannot overwrite
+   each other's result.
 
-Known limit: SQLite has no SELECT FOR UPDATE, so true row locking is not
-available. The unique index on idempotency_key is what prevents double
-charges under concurrent retries.
+Known limit: SQLite has no SELECT FOR UPDATE. Safety comes from the
+unique index on idempotency_key plus the conditional UPDATE above.
 """
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from sqlalchemy import func
+from sqlalchemy import func, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -71,11 +74,19 @@ def _spent_today_micro(session: Session, buyer_id: int) -> int:
     return int(total or 0)
 
 
-def get_balance(session: Session, buyer_id: int) -> float:
-    wallet = session.query(Wallet).filter_by(buyer_id=buyer_id).one_or_none()
-    if wallet is None:
+def _balance_micro(session: Session, buyer_id: int) -> int:
+    value = (
+        session.query(Wallet.balance_micro_usdc)
+        .filter(Wallet.buyer_id == buyer_id)
+        .scalar()
+    )
+    if value is None:
         raise BuyerNotFound(f"No wallet for buyer_id={buyer_id}")
-    return to_usdc(wallet.balance_micro_usdc)
+    return int(value)
+
+
+def get_balance(session: Session, buyer_id: int) -> float:
+    return to_usdc(_balance_micro(session, buyer_id))
 
 
 def spent_today(session: Session, buyer_id: int) -> float:
@@ -88,6 +99,16 @@ def _replay(session: Session, existing: Transaction) -> ChargeResult:
         amount_usdc=to_usdc(existing.amount_micro_usdc),
         balance_after=get_balance(session, existing.buyer_id),
         replayed=True,
+    )
+
+
+def _find_by_key(session: Session, idempotency_key: str | None) -> Transaction | None:
+    if not idempotency_key:
+        return None
+    return (
+        session.query(Transaction)
+        .filter_by(idempotency_key=idempotency_key)
+        .one_or_none()
     )
 
 
@@ -110,14 +131,9 @@ def charge(
     if amount_micro <= 0:
         raise ValueError("amount_usdc must be greater than zero")
 
-    if idempotency_key:
-        seen = (
-            session.query(Transaction)
-            .filter_by(idempotency_key=idempotency_key)
-            .one_or_none()
-        )
-        if seen is not None:
-            return _replay(session, seen)
+    seen = _find_by_key(session, idempotency_key)
+    if seen is not None:
+        return _replay(session, seen)
 
     buyer = session.get(Buyer, buyer_id)
     if buyer is None:
@@ -125,21 +141,38 @@ def charge(
     if not buyer.is_active:
         raise BuyerInactive(f"Buyer id={buyer_id} is not active")
 
-    wallet = session.query(Wallet).filter_by(buyer_id=buyer_id).one_or_none()
-    if wallet is None:
-        raise BuyerNotFound(f"No wallet for buyer_id={buyer_id}")
-
-    if wallet.balance_micro_usdc < amount_micro:
-        raise InsufficientFunds(
-            f"balance={to_usdc(wallet.balance_micro_usdc)} "
-            f"< amount={to_usdc(amount_micro)}"
-        )
+    # Raises BuyerNotFound when the wallet does not exist.
+    current_micro = _balance_micro(session, buyer_id)
 
     already_micro = _spent_today_micro(session, buyer_id)
     if already_micro + amount_micro > cap_micro:
         raise DailyCapExceeded(
             f"spent_today={to_usdc(already_micro)} "
             f"+ {to_usdc(amount_micro)} > cap={to_usdc(cap_micro)}"
+        )
+
+    if current_micro < amount_micro:
+        raise InsufficientFunds(
+            f"balance={to_usdc(current_micro)} < amount={to_usdc(amount_micro)}"
+        )
+
+    # The database performs the subtraction, so two concurrent charges
+    # can never overwrite each other. The WHERE clause makes the balance
+    # check and the debit a single atomic operation.
+    statement = (
+        update(Wallet)
+        .where(
+            Wallet.buyer_id == buyer_id,
+            Wallet.balance_micro_usdc >= amount_micro,
+        )
+        .values(balance_micro_usdc=Wallet.balance_micro_usdc - amount_micro)
+    )
+    result = session.execute(statement)
+
+    if result.rowcount == 0:
+        session.rollback()
+        raise InsufficientFunds(
+            f"balance below {to_usdc(amount_micro)} at debit time"
         )
 
     transaction = Transaction(
@@ -150,7 +183,6 @@ def charge(
         idempotency_key=idempotency_key,
     )
     session.add(transaction)
-    wallet.balance_micro_usdc = wallet.balance_micro_usdc - amount_micro
     session.add(
         AuditLog(
             buyer_id=buyer_id,
@@ -164,11 +196,7 @@ def charge(
         session.commit()
     except IntegrityError:
         session.rollback()
-        seen = (
-            session.query(Transaction)
-            .filter_by(idempotency_key=idempotency_key)
-            .one_or_none()
-        )
+        seen = _find_by_key(session, idempotency_key)
         if seen is not None:
             return _replay(session, seen)
         raise
@@ -176,7 +204,7 @@ def charge(
     return ChargeResult(
         transaction_id=transaction.id,
         amount_usdc=to_usdc(amount_micro),
-        balance_after=to_usdc(wallet.balance_micro_usdc),
+        balance_after=get_balance(session, buyer_id),
         replayed=False,
     )
 
@@ -192,11 +220,17 @@ def credit(
     if amount_micro <= 0:
         raise ValueError("amount_usdc must be greater than zero")
 
-    wallet = session.query(Wallet).filter_by(buyer_id=buyer_id).one_or_none()
-    if wallet is None:
+    statement = (
+        update(Wallet)
+        .where(Wallet.buyer_id == buyer_id)
+        .values(balance_micro_usdc=Wallet.balance_micro_usdc + amount_micro)
+    )
+    result = session.execute(statement)
+
+    if result.rowcount == 0:
+        session.rollback()
         raise BuyerNotFound(f"No wallet for buyer_id={buyer_id}")
 
-    wallet.balance_micro_usdc = wallet.balance_micro_usdc + amount_micro
     session.add(
         Transaction(
             buyer_id=buyer_id,
@@ -215,4 +249,4 @@ def credit(
         )
     )
     session.commit()
-    return to_usdc(wallet.balance_micro_usdc)
+    return get_balance(session, buyer_id)

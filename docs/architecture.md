@@ -44,7 +44,7 @@ Security properties (by design)
 • Money is stored as integer micro-USDC (1 USDC = 1_000_000 micro).
 • Secrets live only in .env, which is never committed.
 
-Verified (tests passing, 56 tests)
+Verified (tests passing, 57 tests)
 
 • Money: USDC <-> micro conversion, exact storage of 0.05, round trips.
 • Wallet: debit, daily cap, idempotency, inactive buyer, unknown buyer.
@@ -83,3 +83,5 @@ Triggers for v2
 • Real payments considered
   -> make the balance update atomic in SQL, test concurrent charges with
      different keys, add testnet, red-team first.
+
+
