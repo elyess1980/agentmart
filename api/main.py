@@ -17,6 +17,7 @@ from fastapi import FastAPI
 from api.middleware.ratelimit import RateLimitMiddleware
 from api.middleware.request_id import RequestIdMiddleware
 from api.routes.answer import router as answer_router
+from api.routes.wallet import router as wallet_router
 from core.config import settings
 from rag.ingestion_pipeline import ingest_directory
 from rag.retriever import LexicalRetriever
@@ -56,7 +57,9 @@ def create_app() -> FastAPI:
         }
 
     app.include_router(answer_router)
+    app.include_router(wallet_router)
     return app
 
 
 app = create_app()
+
