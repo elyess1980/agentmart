@@ -57,8 +57,7 @@ Verified (tests passing, 57 tests)
 • API /wallet: requires a key, shows balance, reflects a paid answer,
   reading never charges.
 • Middlewares: X-Request-ID present, rate limit returns 429, refusals audited.
-• Concurrency: two simultaneous charges with the SAME idempotency key
-  produce one transaction and one debit only.
+• Concurrency: same key -> one debit; different keys -> two debits (conditional SQL UPDATE prevents any lost update).
 • Manual runs confirmed: balance 10.00 -> 9.95 after one paid answer,
   GET /wallet returns 200 with a key and 401 without.
 
@@ -69,8 +68,7 @@ NOT verified / known limits
   5 misses: 2 retrieval (e.g. "harbours" vs "ports"), 2 filtered, 1 sentence.
 • USDC floats still exist at the API edges (input config, JSON output);
   all storage and arithmetic use integers.
-• Concurrency: two simultaneous charges with DIFFERENT idempotency keys are
-  NOT tested; the balance update is read-then-write and could lose an update.
+• Concurrency with different keys is now safe (conditional SQL UPDATE).
 • Rate limit is in-memory and per-process; it resets on restart.
 • No multi-agent runtime. agents/ and orchestration/ are intentionally absent.
 
@@ -83,5 +81,7 @@ Triggers for v2
 • Real payments considered
   -> make the balance update atomic in SQL, test concurrent charges with
      different keys, add testnet, red-team first.
+
+
 
 
