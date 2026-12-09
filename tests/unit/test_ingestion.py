@@ -60,7 +60,7 @@ def test_overlap_must_be_smaller_than_chunk_size():
 
 
 def test_unsupported_document_type_is_rejected(tmp_path):
-    path = tmp_path / "document.pdf"
+    path = tmp_path / "document.docx"
     path.write_text("example", encoding="utf-8")
 
     with pytest.raises(ValueError, match="Unsupported"):
@@ -86,3 +86,4 @@ def test_ingest_directory_reads_supported_files_only(tmp_path):
 
     assert len(chunks) == 2
     assert {Path(chunk.source).suffix for chunk in chunks} == {".md", ".txt"}
+

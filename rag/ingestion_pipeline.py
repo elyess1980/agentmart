@@ -1,21 +1,27 @@
 ﻿"""Document ingestion utilities for AgentMart v1.
 
-This first version:
+This version:
 - reads UTF-8 Markdown and text files;
+- reads text-based PDF files page by page (pypdf);
 - normalizes unnecessary whitespace;
 - splits documents into overlapping chunks;
 - keeps source and chunk-position metadata.
 
-Embeddings and vector storage will be added after this stage is tested.
+PDF limits (by design, never silent):
+- scanned PDFs (images only) have no text layer and are rejected;
+- encrypted or corrupted PDFs are rejected with a clear error.
 """
 
 from dataclasses import dataclass
 from pathlib import Path
 import re
 
+from pypdf import PdfReader
+from pypdf.errors import PyPdfError
+
 from core.config import settings
 
-SUPPORTED_SUFFIXES = {".md", ".txt"}
+SUPPORTED_SUFFIXES = {".md", ".txt", ".pdf"}
 
 
 @dataclass(frozen=True)
@@ -29,13 +35,35 @@ class DocumentChunk:
     end_char: int
 
 
+def _read_pdf(path: Path) -> str:
+    """Extract the text layer of a PDF, page by page."""
+    try:
+        reader = PdfReader(str(path))
+        if reader.is_encrypted:
+            raise ValueError(f"Cannot read PDF (encrypted): {path}")
+        pages = [(page.extract_text() or "") for page in reader.pages]
+    except (PyPdfError, OSError) as exc:
+        raise ValueError(f"Cannot read PDF (corrupted or invalid): {path}") from exc
+
+    text = "\n\n".join(page.strip() for page in pages if page.strip())
+    if not text:
+        raise ValueError(
+            f"PDF has no extractable text (probably scanned images): {path}"
+        )
+    return text
+
+
 def read_document(path: Path) -> str:
-    """Read one supported UTF-8 document."""
-    if path.suffix.lower() not in SUPPORTED_SUFFIXES:
+    """Read one supported document and return its raw text."""
+    suffix = path.suffix.lower()
+    if suffix not in SUPPORTED_SUFFIXES:
         raise ValueError(f"Unsupported document type: {path.suffix}")
 
     if not path.is_file():
         raise FileNotFoundError(f"Document not found: {path}")
+
+    if suffix == ".pdf":
+        return _read_pdf(path)
 
     return path.read_text(encoding="utf-8-sig")
 
