@@ -9,9 +9,16 @@ Safe order:
 6. charge only after a verified answer
 7. return the answer and payment receipt
 
-Idempotency keys are scoped to the authenticated buyer and bound to the
-question. A replay is never verified again: it costs no LLM quota.
-Verification is fail-open: if the LLM is unavailable, the answer is billed.
+Idempotency: a replay skips verification and returns the original result.
+
+Verification modes:
+- verifier=None (LLM_VERIFY_ANSWERS=false): verified=null, charge normally.
+- PASS (checked_by_llm=True): verified=true, charge normally.
+- FAIL (checked_by_llm=True): verified=false, no charge.
+- LLM unavailable + fail-open (default): verified=null, charge normally.
+- LLM unavailable + fail-closed: verified=false, no charge.
+
+The verified field is NEVER set to true when the LLM was not consulted.
 """
 
 import hashlib
@@ -43,22 +50,40 @@ def _question_fingerprint(question: str) -> str:
 def _internal_idempotency_key(buyer_id: int, client_key: str | None) -> str | None:
     if not client_key:
         return None
-
     value = f"{buyer_id}:{client_key}"
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
-def _find_existing(
-    db: Session,
-    internal_key: str | None,
-) -> Transaction | None:
+def _find_existing(db: Session, internal_key: str | None) -> Transaction | None:
     if not internal_key:
         return None
-
     return (
         db.query(Transaction)
         .filter_by(idempotency_key=internal_key)
         .one_or_none()
+    )
+
+
+def _no_charge_response(
+    mode: str,
+    message: str,
+    retrieved_chunk_ids: list[str],
+    verified: bool | None,
+    balance: float,
+) -> AnswerResponse:
+    return AnswerResponse(
+        found=False,
+        mode=mode,
+        answer=message,
+        citations=[],
+        retrieved_chunk_ids=retrieved_chunk_ids,
+        price_usdc=0.0,
+        verified=verified,
+        payment=PaymentReceipt(
+            charged=False,
+            amount_usdc=0.0,
+            balance_after=balance,
+        ),
     )
 
 
@@ -78,10 +103,7 @@ def post_answer(
         )
 
     price = settings.answer_price_usdc
-    internal_key = _internal_idempotency_key(
-        buyer.id,
-        payload.idempotency_key,
-    )
+    internal_key = _internal_idempotency_key(buyer.id, payload.idempotency_key)
     fingerprint = _question_fingerprint(payload.question)
     transaction_reason = f"answer:{fingerprint}"
     existing = _find_existing(db, internal_key)
@@ -125,61 +147,67 @@ def post_answer(
                 detail="Daily spend cap reached for this buyer.",
             )
 
-    result = build_answer(
-        payload.question,
-        retriever,
-        price_usdc=price,
-    )
+    result = build_answer(payload.question, retriever, price_usdc=price)
 
     if not result.found:
-        return AnswerResponse(
-            found=False,
+        return _no_charge_response(
             mode=result.mode,
-            answer=result.answer,
-            citations=[],
+            message=result.answer,
             retrieved_chunk_ids=[],
-            price_usdc=0.0,
             verified=None,
-            payment=PaymentReceipt(
-                charged=False,
-                amount_usdc=0.0,
-                balance_after=w.get_balance(db, buyer.id),
-            ),
+            balance=w.get_balance(db, buyer.id),
         )
 
-    # A replay was already paid and already verified: do not spend quota again.
+    # Replays skip verification: they were already verified on the first call.
     verified: bool | None = None
+
     if verifier is not None and existing is None:
         verdict = verifier(
             payload.question,
             result.answer,
             [c.snippet for c in result.citations],
         )
-        verified = verdict.passed
 
-        if not verdict.passed:
+        if verdict.checked_by_llm:
+            # Only set verified=true when the LLM actually checked.
+            verified = verdict.passed
+        else:
+            # LLM was unavailable (quota, error, timeout).
+            if settings.llm_verify_fail_closed:
+                record_refusal(
+                    db,
+                    event_type="answer_blocked_llm_down",
+                    detail=f"buyer_id={buyer.id} reason={verdict.reason}",
+                    buyer_id=buyer.id,
+                )
+                return _no_charge_response(
+                    mode=result.mode,
+                    message=(
+                        "The answer verifier is temporarily unavailable. "
+                        "Nothing was charged."
+                    ),
+                    retrieved_chunk_ids=result.retrieved_chunk_ids,
+                    verified=False,
+                    balance=w.get_balance(db, buyer.id),
+                )
+            # Fail-open: verified stays None (not checked, not claimed true).
+
+        if verdict.checked_by_llm and not verdict.passed:
             record_refusal(
                 db,
                 event_type="answer_failed_verification",
                 detail=f"buyer_id={buyer.id} reason={verdict.reason}",
                 buyer_id=buyer.id,
             )
-            return AnswerResponse(
-                found=False,
+            return _no_charge_response(
                 mode=result.mode,
-                answer=(
-                    "The answer could not be verified against its sources, "
-                    "so nothing was charged."
+                message=(
+                    "The answer could not be verified against its sources. "
+                    "Nothing was charged."
                 ),
-                citations=[],
                 retrieved_chunk_ids=result.retrieved_chunk_ids,
-                price_usdc=0.0,
                 verified=False,
-                payment=PaymentReceipt(
-                    charged=False,
-                    amount_usdc=0.0,
-                    balance_after=w.get_balance(db, buyer.id),
-                ),
+                balance=w.get_balance(db, buyer.id),
             )
 
     try:
@@ -201,20 +229,18 @@ def post_answer(
             detail=str(exc),
         ) from exc
 
-    citations = [
-        CitationOut(
-            source=c.source,
-            chunk_id=c.chunk_id,
-            snippet=c.snippet,
-        )
-        for c in result.citations
-    ]
-
     return AnswerResponse(
         found=True,
         mode=result.mode,
         answer=result.answer,
-        citations=citations,
+        citations=[
+            CitationOut(
+                source=c.source,
+                chunk_id=c.chunk_id,
+                snippet=c.snippet,
+            )
+            for c in result.citations
+        ],
         retrieved_chunk_ids=result.retrieved_chunk_ids,
         price_usdc=result.price_usdc,
         verified=verified,

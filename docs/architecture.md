@@ -44,7 +44,7 @@ Security properties (by design)
 • Money is stored as integer micro-USDC (1 USDC = 1_000_000 micro).
 • Secrets live only in .env, which is never committed.
 
-Verified (tests passing, 75 tests)
+Verified (tests passing, 77 tests)
 
 • Money: USDC <-> micro conversion, exact storage of 0.05, round trips.
 • Wallet: debit, daily cap, idempotency, inactive buyer, unknown buyer.
@@ -86,3 +86,18 @@ Triggers for v2
 
 
 
+
+
+## Answer verification states
+
+The `verified` field in /answer has three values and never lies:
+
+- `true`  : the LLM checked the answer against its citations and passed it.
+- `false` : the LLM checked it and refused it, OR the LLM was unavailable
+            while LLM_VERIFY_FAIL_CLOSED=true. Nothing is charged.
+- `null`  : no verification happened (LLM_VERIFY_ANSWERS=false, the LLM was
+            unavailable in fail-open mode, or the request was a replay).
+            The answer is charged exactly as in v1.
+
+Default is fail-open: an unreachable LLM must not block a paying buyer.
+Set LLM_VERIFY_FAIL_CLOSED=true to refuse billing instead.

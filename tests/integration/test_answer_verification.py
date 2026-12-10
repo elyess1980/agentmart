@@ -117,3 +117,53 @@ def test_replay_is_not_verified_again(make_client):
     assert second["verified"] is None
     assert second["payment"]["replayed"] is True
     assert db.query(Transaction).count() == 1
+
+def test_llm_down_fail_open_bills_with_verified_null(make_client):
+    """LLM unavailable + fail-open: charged, verified=null (never true)."""
+
+    def unavailable(question, answer, snippets):
+        return Verdict(
+            True,
+            "LLM unavailable; billed by default.",
+            False,
+        )
+
+    client, db = make_client(unavailable)
+
+    body = client.post(
+        "/answer",
+        json={"question": QUESTION},
+        headers=HEADERS,
+    ).json()
+
+    assert body["found"] is True
+    assert body["verified"] is None
+    assert body["payment"]["charged"] is True
+    assert db.query(Transaction).count() == 1
+
+
+def test_llm_down_fail_closed_does_not_charge(make_client, monkeypatch):
+    """LLM unavailable + fail-closed: not charged, verified=false."""
+    from core.config import settings
+
+    monkeypatch.setattr(settings, "llm_verify_fail_closed", True)
+
+    def unavailable(question, answer, snippets):
+        return Verdict(
+            True,
+            "LLM unavailable; billed by default.",
+            False,
+        )
+
+    client, db = make_client(unavailable)
+
+    body = client.post(
+        "/answer",
+        json={"question": QUESTION},
+        headers=HEADERS,
+    ).json()
+
+    assert body["found"] is False
+    assert body["verified"] is False
+    assert body["payment"]["charged"] is False
+    assert db.query(Transaction).count() == 0
