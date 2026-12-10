@@ -1,112 +1,282 @@
-﻿# AgentMart
+﻿AgentMart
 
-AgentMart is a local prototype that sells cited answers to AI agents using
-simulated micro-payments. An agent asks a question, the system finds the
-answer in a local document corpus, returns it with its sources, and charges
-a small simulated fee. No real money and no blockchain are used.
+A local prototype that sells cited answers to AI agents using simulated micro-payments. An agent asks a question, the system searches a local document corpus, returns an answer with its sources, verifies it with an LLM, and charges a small simulated fee only when appropriate. No real money or blockchain is used.
 
-## What it does
+What it does
 
     question
-    -> API-key authentication (one key per buyer)
+    -> API-key authentication
     -> balance and daily-cap check
     -> BM25 retrieval over a local corpus
-    -> extractive cited answer
-    -> charge only if an answer was found
-    -> payment receipt + audit log
+    -> extractive answer with citations
+    -> optional LLM verification via Groq
+    -> charge only after an acceptable answer
+    -> payment receipt and audit log
     -> JSON response
 
-A buyer is never charged when no answer is found. The same request sent twice
-(same idempotency key) is charged only once.
+A buyer is never charged when no answer is found. Sending the same request twice with the same idempotency key produces only one charge.
 
-## Measured quality
+When LLM verification is enabled, an answer that fails verification is not charged.
+
+Measured quality
 
 Measured on a golden dataset of 30 questions over 10 documents.
 
-| Metric | Value |
-|--------|-------|
-| Retrieval Recall@3 | 0.90 |
-| Answer hit rate | 0.83 (25/30) |
-| Average answer length | 436 characters |
-| Tests passing | 57 |
+Metric	Value
+Retrieval Recall@3	0.90
+Retrieval Recall@5	0.93
+Answer hit rate	0.83 (25/30)
+Wrong answers among billed, verifier off	17%
+Wrong answers among billed, verifier on	8%
+Average answer length	436 characters
+Tests passing	82
 
-Retrieval is lexical (BM25). Local semantic embeddings are planned only when
-the corpus grows to about 50 documents or Recall@3 drops below 0.85.
+Retrieval is lexical and uses BM25. A score-based ResearchAgent trigger was investigated and rejected: good and bad answer scores overlap too much on the current corpus. The measured decision is documented in docs/architecture.md.
 
-## Tech stack
+Tech stack
 
-- Python 3.12, managed with uv
-- FastAPI for the HTTP API
-- SQLAlchemy and SQLite for storage
-- pypdf for reading PDF documents
-- pytest for the test suite
+• Python 3.12, managed with uv
+• FastAPI for the HTTP API
+• SQLAlchemy and SQLite for persistent local storage
+• BM25 for lexical document retrieval
+• pypdf for PDF text extraction
+• httpx for the Groq client
+• pytest for automated testing
 
-## Project layout
+Project layout
 
-    api/          FastAPI app: /healthz, /answer, /wallet, middlewares
-    core/         config, security, money helpers, database models
-    payments/     simulated wallet: charge, credit, daily cap, idempotency
-    rag/          ingestion, BM25 retriever, extractive cited answerer
-    governance/   audit log for refusals
-    evals/        golden dataset and quality metrics
-    scripts/      setup and inspection scripts
+    api/          FastAPI application, routes, schemas and middleware
+    core/         configuration, security, money helpers and database models
+    payments/     simulated wallet, daily cap and idempotent charging
+    rag/          ingestion, BM25 retrieval and extractive answer generation
+    llm/          Groq client, daily quota and answer verifier
+    tools/        read-only corpus search tool
+    governance/   audit logging
+    evals/        golden dataset and quality measurements
+    scripts/      setup, demonstration and inspection commands
     tests/        unit and integration tests
-    docs/         architecture and runbook
-    corpus/       sample documents (Markdown and PDF)
+    docs/         architecture and operational documentation
+    corpus/       sample Markdown and PDF documents
 
-## Setup
+One-command installation on Windows
 
-Requires Python 3.12 and uv.
+Requirements:
+
+• Windows PowerShell
+• uv
+• Python 3.12
+
+After cloning the repository, run:
+
+    .\scripts\setup.ps1
+
+The script:
+
+1. Checks that uv and Python 3.12 are available.
+2. Installs the project dependencies.
+3. Creates .env from .env.example when needed.
+4. Initialises the SQLite database.
+5. Creates the test buyer and may print an API key.
+6. Runs the complete test suite.
+
+Copy a newly generated API key immediately and keep it private. Raw API keys are never stored and cannot be recovered later.
+
+uv installation instructions are available at:
+
+https://docs.astral.sh/uv/getting-started/installation/
+
+Manual installation
 
     uv sync
     uv run python -m scripts.init_db
 
-init_db creates the local database and a test buyer, and prints one test
-API key. Keep that key private.
-
-## Run the API
+Run the API
 
     uv run python -m api
 
-Then open http://127.0.0.1:8000/healthz and http://127.0.0.1:8000/docs.
+Then open:
+
+• Health check: http://127.0.0.1:8000/healthz
+• Interactive API documentation: http://127.0.0.1:8000/docs
+
 Stop the server with Ctrl + C.
 
-## Ask a question
+Run the demonstration
 
-Replace THE_KEY with the key printed by init_db.
-
-    $headers = @{ "X-API-Key" = "THE_KEY" }
-    $body = @{ question = "What measures help mitigate supply chain disruption?" } | ConvertTo-Json
-    Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/answer -Headers $headers -ContentType "application/json" -Body $body | ConvertTo-Json -Depth 6
-
-## Run the demo
-
-This command runs the full flow against a temporary in-memory database:
+Run the complete flow against a temporary in-memory database:
 
     uv run python -m scripts.demo
 
-It shows: initial wallet balance, one paid cited answer, one replay that does
-not charge again, one off-topic question that is not charged, one rejected
-request without an API key, and the final ledger state.
+The demonstration shows:
 
-## Run the tests and the quality report
+• the initial wallet balance;
+• one paid answer with citations;
+• an idempotent replay that is not charged again;
+• an off-topic question that is not charged;
+• a request without an API key that is refused;
+• the final transaction and audit state.
+
+The demonstration does not modify the main local database.
+
+Ask a question
+
+Replace THE_KEY with the API key printed during database initialisation:
+
+    $headers = @{ "X-API-Key" = "THE_KEY" }
+    $body = @{
+        question = "What measures help mitigate supply chain disruption?"
+        idempotency_key = "example-001"
+    } | ConvertTo-Json
+
+    Invoke-RestMethod `
+        -Method Post `
+        -Uri http://127.0.0.1:8000/answer `
+        -Headers $headers `
+        -ContentType "application/json" `
+        -Body $body |
+        ConvertTo-Json -Depth 6
+
+A successful response includes:
+
+• the answer;
+• citations and chunk identifiers;
+• the verification state;
+• the price;
+• the payment receipt;
+• the wallet balance after payment.
+
+Check the wallet
+
+    Invoke-RestMethod `
+        -Method Get `
+        -Uri http://127.0.0.1:8000/wallet `
+        -Headers $headers |
+        ConvertTo-Json -Depth 4
+
+The response includes the balance, spending for the current UTC day, remaining daily allowance and answer price.
+
+Enable Groq verification
+
+LLM verification is optional. AgentMart works without it.
+
+To enable it:
+
+1. Create an API key at https://console.groq.com.
+2. Open the local .env file.
+3. Set the following values:
+
+        LLM_PROVIDER=groq
+        LLM_MODEL=openai/gpt-oss-120b
+        LLM_FALLBACK_MODEL=openai/gpt-oss-20b
+        LLM_API_KEY=your_private_key_here
+        LLM_DAILY_CALL_LIMIT=100
+        LLM_VERIFY_ANSWERS=true
+        LLM_VERIFY_FAIL_CLOSED=false
+
+4. Restart the API.
+
+Never place the real key in .env.example, source code, Git, screenshots or chat messages.
+
+Verification states
+
+The verified field has three possible values:
+
+Value	Meaning	Charged?
+true	Groq checked the answer and accepted it	Yes
+false	The answer failed verification	No
+null	No LLM verification happened	Depends on the configured mode
+
+The default is fail-open. If Groq is unavailable, the extractive answer may still be charged, but verified remains null.
+
+For strict behaviour, set:
+
+    LLM_VERIFY_FAIL_CLOSED=true
+
+In strict mode, an unavailable verifier blocks the answer and nothing is charged.
+
+Groq quota
+
+AgentMart maintains a persistent local quota in SQLite:
+
+    LLM_DAILY_CALL_LIMIT=100
+
+One reservation is made before every Groq network attempt. A fallback attempt consumes another reservation. The counter is grouped by UTC date and resets automatically on the next UTC day.
+
+To inspect today’s counter:
+
+    uv run python -c "from datetime import datetime, timezone; from core.db.models import LlmDailyUsage; from core.db.session import SessionLocal; s=SessionLocal(); day=datetime.now(timezone.utc).date().isoformat(); row=s.get(LlmDailyUsage, day); print('calls today:', 0 if row is None else row.call_count); s.close()"
+
+Run the tests
 
     uv run pytest -q
+
+The automated tests do not contact the real Groq API and do not consume the daily quota.
+
+Run the quality reports
+
     uv run python -m evals.suites.retrieval_metrics
     uv run python -m evals.suites.answer_metrics
+    uv run python -m evals.suites.diagnose_answers
 
-## Security notes
+The verifier evaluation makes real Groq calls:
 
-- Identity comes only from the API key, never from the request body.
-- A buyer can only read their own wallet.
-- Document text is treated as data, never as instructions.
-- Only a hash of each API key is stored, never the raw key.
-- Secrets live only in .env, which is never committed.
-- Money is stored as integer micro-USDC to avoid rounding errors.
+    uv run python -m evals.suites.verification_metrics
 
-## Status
+It consumes approximately 30 Groq requests and should only be run intentionally.
 
-Version 1 is complete: retrieval, cited answers, simulated payments, API,
-rate limiting and audit logging, all covered by 57 tests. A multi-agent
-runtime is intentionally not built yet.
+Security properties
 
+• Identity comes only from the API key, never from the request body.
+• Only a SHA-256 hash of each API key is stored.
+• A buyer can read only their own wallet.
+• Document text is treated as data, never as executable instructions.
+• The answer price comes from configuration, never from corpus content.
+• Money is stored as integer micro-USDC.
+• A buyer is not charged when no answer is found.
+• Idempotency keys prevent duplicate charges.
+• Concurrent debits use a conditional SQL update to prevent lost updates.
+• Refusals and payment events are audited.
+• Secrets remain in .env, which Git ignores.
+• verified: true is returned only when the LLM was actually consulted.
+
+Current limitations
+
+• Payments are simulated. No real USDC or blockchain is used.
+• The API runs locally and is not publicly deployed.
+• The corpus contains sample documents for testing.
+• Retrieval is lexical; no embeddings or vector database are active.
+• Scanned PDFs without a text layer are rejected because OCR is not included.
+• SQLite is suitable for this local version, not for large production traffic.
+• A multi-agent runtime is intentionally not included.
+• The rate limiter is in memory and resets when the process restarts.
+
+Troubleshooting
+
+Operational procedures belong in docs/runbook.md, including:
+
+• lost or compromised API keys;
+• Groq downtime and quota exhaustion;
+• database recovery;
+• wallet top-ups;
+• test failures;
+• rate-limit errors;
+• rollback to a stable Git tag.
+
+Status
+
+AgentMart version 1.0 is a complete local prototype with:
+
+• cited RAG answers;
+• Markdown, text and PDF ingestion;
+• simulated micro-payments;
+• persistent wallets, transactions and audit records;
+• API-key authentication;
+• idempotency and concurrency protection;
+• optional Groq verification;
+• a persistent daily LLM quota;
+• measured retrieval and answer quality;
+• an end-to-end demonstration;
+• one-command Windows installation;
+• 82 passing tests.
+
+A score-based ResearchAgent trigger was tested and rejected based on measurements. The read-only search tool remains available for a future agent when a reliable trigger or a larger corpus justifies it.

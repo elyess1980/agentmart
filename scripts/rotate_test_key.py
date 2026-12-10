@@ -1,7 +1,10 @@
-﻿"""Rotate the API key of the local test buyer.
+"""Deactivate every API key of the test buyer and print a new one.
 
-Deactivates every existing key of the buyer, then creates one new key.
-The raw key is printed once. Never share it in screenshots or messages.
+The previous key starts returning 401 immediately. There is no way to
+recover a lost raw key; the hash is one-way.
+
+Usage:
+    uv run python -m scripts.rotate_test_key
 """
 
 import secrets
@@ -10,27 +13,31 @@ from core.db.models import ApiKey, Buyer
 from core.db.session import SessionLocal
 from core.security import hash_api_key
 
-TEST_BUYER_NAME = "test_agent"
+BUYER_NAME = "test_agent"
 
 
 def main() -> None:
     session = SessionLocal()
     try:
-        buyer = session.query(Buyer).filter_by(name=TEST_BUYER_NAME).one_or_none()
+        buyer = session.query(Buyer).filter_by(name=BUYER_NAME).one_or_none()
         if buyer is None:
-            raise SystemExit("Test buyer not found. Run: uv run python -m scripts.init_db")
+            print(f"No buyer named '{BUYER_NAME}'.")
+            print("Run: uv run python -m scripts.init_db")
+            raise SystemExit(1)
 
-        old_keys = session.query(ApiKey).filter_by(buyer_id=buyer.id, is_active=True).all()
-        for key in old_keys:
-            key.is_active = False
+        deactivated = (
+            session.query(ApiKey)
+            .filter_by(buyer_id=buyer.id, is_active=True)
+            .update({"is_active": False})
+        )
 
-        raw_key = "am_" + secrets.token_urlsafe(24)
-        session.add(ApiKey(buyer_id=buyer.id, key_hash=hash_api_key(raw_key)))
+        new_key = "am_" + secrets.token_urlsafe(24)
+        session.add(ApiKey(buyer_id=buyer.id, key_hash=hash_api_key(new_key)))
         session.commit()
 
-        print(f"Deactivated {len(old_keys)} old key(s).")
-        print("NEW TEST API KEY (shown once):")
-        print(raw_key)
+        print(f"Deactivated {deactivated} previous key(s).")
+        print(f"New API key: {new_key}")
+        print("Copy it now. It will not be shown again.")
     finally:
         session.close()
 
