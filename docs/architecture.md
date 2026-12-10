@@ -101,3 +101,28 @@ The `verified` field in /answer has three values and never lies:
 
 Default is fail-open: an unreachable LLM must not block a paying buyer.
 Set LLM_VERIFY_FAIL_CLOSED=true to refuse billing instead.
+
+## ResearchAgent: investigated, not built
+
+An internal agent was planned to fix the 5 known answer failures (2
+retrieval, 2 filtered, 1 sentence) by rewriting weak queries with an LLM.
+
+Before writing any agent code, the trigger was measured for free: would a
+low BM25 score reliably flag the failing questions? Measured on the
+30-question golden set:
+
+- good answers scored between 4.11 and 15.74
+- bad answers scored between 1.93 and 8.89
+
+The two ranges overlap completely. No score threshold separates good
+answers from bad ones on this corpus, so a score-based trigger would wake
+the agent on good questions (wasting quota) and stay asleep on several bad
+ones (no gain). Building the agent on this trigger was rejected based on
+this measurement, not skipped by assumption.
+
+The read-only search tool (tools/search_corpus.py) was kept: it is correct,
+tested, and reusable if a better trigger is found later (for example, an
+LLM judging answer completeness instead of a BM25 score).
+
+Verification, however, already proved its value (see above): wrong answers
+among those billed dropped from 17% to 8% on the same 30 questions.
