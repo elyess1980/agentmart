@@ -4,6 +4,7 @@ Short answers to real problems. Every command is copy-paste ready from the
 project root.
 
 ## Start and stop
+
 Start the API:
 
     uv run python -m api
@@ -14,6 +15,7 @@ Health check: open http://127.0.0.1:8000/healthz. The response must include
 "chunks_loaded" greater than zero and "retriever_ready": true.
 
 ## I lost my API key
+
 Keys are stored as a SHA-256 hash, so the raw key cannot be recovered.
 Create a new buyer and a new key:
 
@@ -27,12 +29,14 @@ new key for the existing test buyer:
 The old key is deactivated. Future requests with it return 401.
 
 ## A key appeared somewhere it should not
+
 Treat it as compromised, even in a screenshot. Rotate it immediately with
 the command above. Then search the git history and your terminal scrollback
 for the leaked value and the file where it appeared. Remove the file from
 the terminal buffer and clear the screen.
 
 ## Groq is down or the daily quota is reached
+
 By default, the project is fail-open: an unreachable LLM does not block the
 buyer, and the response returns verified: null with a normal charge. The
 full behaviour is in docs/architecture.md under "Answer verification
@@ -57,12 +61,14 @@ Restart the API. The /answer endpoint keeps working, now in the v1 mode
 (no LLM call, verified: null).
 
 ## The daily spend cap blocks a buyer
+
 Daily spend cap is DAILY_SPEND_CAP_USDC=1.00 in .env and applies per
 buyer, per UTC day. Charges that would exceed it return HTTP 402. The cap
 resets at midnight UTC. To raise it, change the value in .env and
 restart the API.
 
 ## A buyer has no funds
+
 The simulated wallet starts at DEFAULT_BUYER_BALANCE_USDC. To top up an
 existing buyer manually inside Python:
 
@@ -71,6 +77,7 @@ existing buyer manually inside Python:
 The credit is written to the transaction log and the audit log.
 
 ## The database is corrupted or lost
+
 The database file is database/agentmart.sqlite. It is not tracked in Git.
 If it is missing or broken, re-initialise:
 
@@ -82,6 +89,7 @@ and past transactions are not restored. For a real deployment, back up this
 file regularly.
 
 ## A test fails
+
 Full run with details:
 
     uv run pytest -v
@@ -97,11 +105,13 @@ network is almost always a stale .env or a modified source file. Check:
     git diff
 
 ## Rate limit returns 429
+
 The rate limit is RATE_LIMIT_PER_MINUTE=30 per API key, in memory, reset
 on restart. If a buyer hits 429 during legitimate testing, wait one minute
 or raise the value in .env and restart.
 
 ## Roll back to a known good version
+
 Tag v0.9.0 marks the state before the search tool was added. To inspect:
 
     git log v0.9.0 -1
@@ -121,10 +131,12 @@ scratch clone):
     git reset --hard v0.9.0
 
 ## Where things live
+
 â€¢ Source: api/, core/, payments/, rag/, llm/, tools/
 â€¢ Documents sold: corpus/
 â€¢ Golden dataset: evals/datasets/golden_dataset.json
 â€¢ Database: database/agentmart.sqlite
 â€¢ Secrets: .env (never commit; .env.example is safe)
 â€¢ Quality reports: uv run python -m evals.suites.<name>
+
 

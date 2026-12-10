@@ -3,6 +3,7 @@
 A local prototype that sells cited answers to AI agents using simulated micro-payments. An agent asks a question, the system searches a local document corpus, returns an answer with its sources, verifies it with an LLM, and charges a small simulated fee only when appropriate. No real money or blockchain is used.
 
 ## What it does
+
     question
     -> API-key authentication
     -> balance and daily-cap check
@@ -18,6 +19,7 @@ A buyer is never charged when no answer is found. Sending the same request twice
 When LLM verification is enabled, an answer that fails verification is not charged.
 
 ## Measured quality
+
 Measured on a golden dataset of 30 questions over 10 documents.
 
 Metric	Value
@@ -32,6 +34,7 @@ Tests passing	82
 Retrieval is lexical and uses BM25. A score-based ResearchAgent trigger was investigated and rejected: good and bad answer scores overlap too much on the current corpus. The measured decision is documented in docs/architecture.md.
 
 ## Tech stack
+
 • Python 3.12, managed with uv
 • FastAPI for the HTTP API
 • SQLAlchemy and SQLite for persistent local storage
@@ -41,6 +44,7 @@ Retrieval is lexical and uses BM25. A score-based ResearchAgent trigger was inve
 • pytest for automated testing
 
 ## Project layout
+
     api/          FastAPI application, routes, schemas and middleware
     core/         configuration, security, money helpers and database models
     payments/     simulated wallet, daily cap and idempotent charging
@@ -55,6 +59,7 @@ Retrieval is lexical and uses BM25. A score-based ResearchAgent trigger was inve
     corpus/       sample Markdown and PDF documents
 
 ## One-command installation on Windows
+
 Requirements:
 
 • Windows PowerShell
@@ -81,10 +86,12 @@ uv installation instructions are available at:
 https://docs.astral.sh/uv/getting-started/installation/
 
 ## Manual installation
+
     uv sync
     uv run python -m scripts.init_db
 
 ## Run the API
+
     uv run python -m api
 
 Then open:
@@ -95,6 +102,7 @@ Then open:
 Stop the server with Ctrl + C.
 
 ## Run the demonstration
+
 Run the complete flow against a temporary in-memory database:
 
     uv run python -m scripts.demo
@@ -111,6 +119,7 @@ The demonstration shows:
 The demonstration does not modify the main local database.
 
 ## Ask a question
+
 Replace THE_KEY with the API key printed during database initialisation:
 
     $headers = @{ "X-API-Key" = "THE_KEY" }
@@ -137,6 +146,7 @@ A successful response includes:
 • the wallet balance after payment.
 
 ## Check the wallet
+
     Invoke-RestMethod `
         -Method Get `
         -Uri http://127.0.0.1:8000/wallet `
@@ -146,6 +156,7 @@ A successful response includes:
 The response includes the balance, spending for the current UTC day, remaining daily allowance and answer price.
 
 ## Enable Groq verification
+
 LLM verification is optional. AgentMart works without it.
 
 To enable it:
@@ -167,6 +178,7 @@ To enable it:
 Never place the real key in .env.example, source code, Git, screenshots or chat messages.
 
 ## Verification states
+
 The verified field has three possible values:
 
 Value	Meaning	Charged?
@@ -183,6 +195,7 @@ For strict behaviour, set:
 In strict mode, an unavailable verifier blocks the answer and nothing is charged.
 
 ## Groq quota
+
 AgentMart maintains a persistent local quota in SQLite:
 
     LLM_DAILY_CALL_LIMIT=100
@@ -194,11 +207,13 @@ To inspect today’s counter:
     uv run python -c "from datetime import datetime, timezone; from core.db.models import LlmDailyUsage; from core.db.session import SessionLocal; s=SessionLocal(); day=datetime.now(timezone.utc).date().isoformat(); row=s.get(LlmDailyUsage, day); print('calls today:', 0 if row is None else row.call_count); s.close()"
 
 ## Run the tests
+
     uv run pytest -q
 
 The automated tests do not contact the real Groq API and do not consume the daily quota.
 
 ## Run the quality reports
+
     uv run python -m evals.suites.retrieval_metrics
     uv run python -m evals.suites.answer_metrics
     uv run python -m evals.suites.diagnose_answers
@@ -210,6 +225,7 @@ The verifier evaluation makes real Groq calls:
 It consumes approximately 30 Groq requests and should only be run intentionally.
 
 ## Security properties
+
 • Identity comes only from the API key, never from the request body.
 • Only a SHA-256 hash of each API key is stored.
 • A buyer can read only their own wallet.
@@ -224,6 +240,7 @@ It consumes approximately 30 Groq requests and should only be run intentionally.
 • verified: true is returned only when the LLM was actually consulted.
 
 ## Current limitations
+
 • Payments are simulated. No real USDC or blockchain is used.
 • The API runs locally and is not publicly deployed.
 • The corpus contains sample documents for testing.
@@ -234,6 +251,7 @@ It consumes approximately 30 Groq requests and should only be run intentionally.
 • The rate limiter is in memory and resets when the process restarts.
 
 ## Troubleshooting
+
 Operational procedures belong in docs/runbook.md, including:
 
 • lost or compromised API keys;
@@ -245,6 +263,7 @@ Operational procedures belong in docs/runbook.md, including:
 • rollback to a stable Git tag.
 
 ## Status
+
 AgentMart version 1.0 is a complete local prototype with:
 
 • cited RAG answers;
@@ -261,4 +280,5 @@ AgentMart version 1.0 is a complete local prototype with:
 • 82 passing tests.
 
 A score-based ResearchAgent trigger was tested and rejected based on measurements. The read-only search tool remains available for a future agent when a reliable trigger or a larger corpus justifies it.
+
 
