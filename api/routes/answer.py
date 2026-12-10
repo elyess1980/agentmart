@@ -5,12 +5,13 @@ Safe order:
 2. check balance and daily cap without charging
 3. build the cited answer
 4. if no answer was found, charge nothing
-5. charge only after a successful answer
-6. return the answer and payment receipt
+5. verify the answer against its citations (LLM), charge nothing on FAIL
+6. charge only after a verified answer
+7. return the answer and payment receipt
 
 Idempotency keys are scoped to the authenticated buyer and bound to the
-question. One buyer cannot replay another buyer's transaction, and reusing
-a key for a different question returns HTTP 409.
+question. A replay is never verified again: it costs no LLM quota.
+Verification is fail-open: if the LLM is unavailable, the answer is billed.
 """
 
 import hashlib
@@ -18,7 +19,7 @@ import hashlib
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
-from api.deps import get_current_buyer, get_db
+from api.deps import get_answer_verifier, get_current_buyer, get_db
 from api.schemas.answer import (
     AnswerRequest,
     AnswerResponse,
@@ -67,6 +68,7 @@ def post_answer(
     request: Request,
     buyer: Buyer = Depends(get_current_buyer),
     db: Session = Depends(get_db),
+    verifier=Depends(get_answer_verifier),
 ) -> AnswerResponse:
     retriever = getattr(request.app.state, "retriever", None)
     if retriever is None:
@@ -137,12 +139,48 @@ def post_answer(
             citations=[],
             retrieved_chunk_ids=[],
             price_usdc=0.0,
+            verified=None,
             payment=PaymentReceipt(
                 charged=False,
                 amount_usdc=0.0,
                 balance_after=w.get_balance(db, buyer.id),
             ),
         )
+
+    # A replay was already paid and already verified: do not spend quota again.
+    verified: bool | None = None
+    if verifier is not None and existing is None:
+        verdict = verifier(
+            payload.question,
+            result.answer,
+            [c.snippet for c in result.citations],
+        )
+        verified = verdict.passed
+
+        if not verdict.passed:
+            record_refusal(
+                db,
+                event_type="answer_failed_verification",
+                detail=f"buyer_id={buyer.id} reason={verdict.reason}",
+                buyer_id=buyer.id,
+            )
+            return AnswerResponse(
+                found=False,
+                mode=result.mode,
+                answer=(
+                    "The answer could not be verified against its sources, "
+                    "so nothing was charged."
+                ),
+                citations=[],
+                retrieved_chunk_ids=result.retrieved_chunk_ids,
+                price_usdc=0.0,
+                verified=False,
+                payment=PaymentReceipt(
+                    charged=False,
+                    amount_usdc=0.0,
+                    balance_after=w.get_balance(db, buyer.id),
+                ),
+            )
 
     try:
         charge = w.charge(
@@ -179,6 +217,7 @@ def post_answer(
         citations=citations,
         retrieved_chunk_ids=result.retrieved_chunk_ids,
         price_usdc=result.price_usdc,
+        verified=verified,
         payment=PaymentReceipt(
             charged=not charge.replayed,
             amount_usdc=charge.amount_usdc,
@@ -187,4 +226,3 @@ def post_answer(
             replayed=charge.replayed,
         ),
     )
-

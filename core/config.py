@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     llm_api_key: str = ""
     llm_daily_call_limit: int = Field(default=100, ge=0)
     llm_timeout_seconds: float = Field(default=30.0, gt=0)
+    llm_verify_answers: bool = False
 
     # Security
     jwt_secret_key: str = "change-this-in-your-local-env-only"

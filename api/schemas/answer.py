@@ -31,4 +31,6 @@ class AnswerResponse(BaseModel):
     citations: list[CitationOut]
     retrieved_chunk_ids: list[str]
     price_usdc: float
+    verified: bool | None = None
     payment: PaymentReceipt
+
