@@ -1,4 +1,4 @@
-﻿AgentMart
+﻿# AgentMart
 
 A local prototype that sells cited answers to AI agents using simulated micro-payments. An agent asks a question, the system searches a local document corpus, returns an answer with its sources, verifies it with an LLM, and charges a small simulated fee only when appropriate. No real money or blockchain is used.
 

@@ -1,4 +1,4 @@
-AgentMart Runbook
+﻿# AgentMart Runbook
 
 Short answers to real problems. Every command is copy-paste ready from the
 project root.
@@ -132,9 +132,9 @@ scratch clone):
 
 Where things live
 
-• Source: api/, core/, payments/, rag/, llm/, tools/
-• Documents sold: corpus/
-• Golden dataset: evals/datasets/golden_dataset.json
-• Database: database/agentmart.sqlite
-• Secrets: .env (never commit; .env.example is safe)
-• Quality reports: uv run python -m evals.suites.<name>
+â€¢ Source: api/, core/, payments/, rag/, llm/, tools/
+â€¢ Documents sold: corpus/
+â€¢ Golden dataset: evals/datasets/golden_dataset.json
+â€¢ Database: database/agentmart.sqlite
+â€¢ Secrets: .env (never commit; .env.example is safe)
+â€¢ Quality reports: uv run python -m evals.suites.<name>
