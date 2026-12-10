@@ -28,6 +28,7 @@ def _client(handler) -> GroqClient:
         fallback_model=FALLBACK,
         timeout=5,
         transport=httpx.MockTransport(handler),
+        quota_reserver=lambda: True,
     )
 
 
@@ -70,7 +71,12 @@ def test_bad_key_fails_without_trying_fallback():
 
 
 def test_missing_key_is_reported_before_any_call():
-    client = GroqClient(api_key="", model=PRIMARY, fallback_model=FALLBACK)
+    client = GroqClient(
+    api_key="",
+    model=PRIMARY,
+    fallback_model=FALLBACK,
+    quota_reserver=lambda: True,
+)
 
     with pytest.raises(LLMNotConfigured):
         client.chat([{"role": "user", "content": "hi"}])

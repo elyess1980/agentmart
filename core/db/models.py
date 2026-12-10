@@ -88,3 +88,14 @@ class AuditLog(Base):
     detail: Mapped[str] = mapped_column(Text, default="")
     amount_micro_usdc: Mapped[int] = mapped_column(BigInteger, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+class LlmDailyUsage(Base):
+    """Number of Groq network attempts reserved for one UTC day."""
+
+    __tablename__ = "llm_daily_usage"
+
+    day_utc: Mapped[str] = mapped_column(String(10), primary_key=True)
+    call_count: Mapped[int] = mapped_column(Integer, default=0)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=utcnow, onupdate=utcnow
+    )
