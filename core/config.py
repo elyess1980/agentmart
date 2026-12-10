@@ -32,10 +32,13 @@ class Settings(BaseSettings):
     answer_price_usdc: float = 0.05
     daily_spend_cap_usdc: float = 1.00
 
-    # LLM settings (no secrets committed)
+    # LLM settings (no secrets committed; the real key lives only in .env)
     llm_provider: str = "not_configured"
     llm_model: str = "not_configured"
+    llm_fallback_model: str = "not_configured"
     llm_api_key: str = ""
+    llm_daily_call_limit: int = Field(default=100, ge=0)
+    llm_timeout_seconds: float = Field(default=30.0, gt=0)
 
     # Security
     jwt_secret_key: str = "change-this-in-your-local-env-only"
