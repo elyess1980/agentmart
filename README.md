@@ -79,6 +79,16 @@ Replace THE_KEY with the key printed by init_db.
     $body = @{ question = "What measures help mitigate supply chain disruption?" } | ConvertTo-Json
     Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/answer -Headers $headers -ContentType "application/json" -Body $body | ConvertTo-Json -Depth 6
 
+## Run the demo
+
+This command runs the full flow against a temporary in-memory database:
+
+    uv run python -m scripts.demo
+
+It shows: initial wallet balance, one paid cited answer, one replay that does
+not charge again, one off-topic question that is not charged, one rejected
+request without an API key, and the final ledger state.
+
 ## Run the tests and the quality report
 
     uv run pytest -q
@@ -99,3 +109,4 @@ Replace THE_KEY with the key printed by init_db.
 Version 1 is complete: retrieval, cited answers, simulated payments, API,
 rate limiting and audit logging, all covered by 57 tests. A multi-agent
 runtime is intentionally not built yet.
+
