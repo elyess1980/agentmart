@@ -1,4 +1,4 @@
-﻿"""Cited answer generation for AgentMart v1.
+"""Cited answer generation for AgentMart v1.
 
 EXTRACTIVE and deterministic: no language model is called.
 
@@ -19,7 +19,7 @@ import re
 from dataclasses import dataclass, field
 
 from core.config import settings
-from rag.retriever import LexicalRetriever, ScoredChunk, tokenize
+from rag.retriever import _QUERY_STOPWORDS, LexicalRetriever, ScoredChunk, tokenize
 
 # A snippet holds the best sentence plus this many following sentences.
 SNIPPET_SENTENCES = 3
@@ -64,6 +64,28 @@ def _sentences(text: str) -> list[str]:
     return [s.strip() for s in _SENTENCE_SPLIT.split(body) if s.strip()]
 
 
+def _section_under_matching_heading(text: str, query_terms: set[str]) -> str:
+    """Return the text under a heading that names the topic of the question.
+
+    A heading matches only if it contains more than half of the meaningful
+    words of the question. Returns "" when no heading matches.
+    """
+    terms = query_terms - _QUERY_STOPWORDS
+    best_shared, best_body, current = len(terms) // 2, [], None
+
+    for line in text.splitlines():
+        if re.match(r"#{1,6}\s", line):
+            shared = len(terms & set(tokenize(line)))
+            current = None
+            if shared > best_shared:
+                best_shared, best_body, current = shared, [], []
+                best_body = current
+        elif current is not None:
+            current.append(line)
+
+    return "\n".join(best_body)
+
+
 def _best_window(
     text: str,
     query_terms: set[str],
@@ -75,6 +97,11 @@ def _best_window(
     sentences are carried along because the answer to a question is
     usually stated right after the sentence that names the topic.
     """
+    section = _sentences(_section_under_matching_heading(text, query_terms))
+    if section:
+        score = sum(retriever.idf(t) for t in query_terms)
+        return " ".join(section[:SNIPPET_SENTENCES]), score
+
     sentences = _sentences(text)
     best_index, best_score = -1, 0.0
 

@@ -102,3 +102,24 @@ def test_weak_results_are_dropped():
     assert [c.chunk_id for c in result.citations] == ["strong-0000"]
 
 
+
+
+
+
+def test_lost_api_key_answer_cites_runbook_and_gives_rotation_command(tmp_path):
+    from pathlib import Path
+    from shutil import copyfile
+
+    from rag.answerer import build_answer
+    from rag.ingestion_pipeline import ingest_directory
+    from rag.retriever import LexicalRetriever
+
+    runbook = Path(__file__).resolve().parents[2] / "docs" / "runbook.md"
+    copyfile(runbook, tmp_path / "runbook.md")
+    retriever = LexicalRetriever(ingest_directory(tmp_path))
+
+    result = build_answer("I lost my API key. Which command replaces it?", retriever)
+
+    assert result.found
+    assert any(Path(c.source).name == "runbook.md" for c in result.citations)
+    assert "uv run python -m scripts.rotate_test_key" in result.answer, result.answer
