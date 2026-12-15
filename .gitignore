@@ -42,3 +42,5 @@ build/
 
 # Keep empty folders in Git
 !.gitkeep
+
+database/*.backup-*
