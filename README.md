@@ -255,6 +255,25 @@ It consumes approximately 30 Groq requests and should only be run intentionally.
 • A multi-agent runtime is intentionally not included.
 • The rate limiter is in memory and resets when the process restarts.
 
+## Démo en ligne
+
+Une instance publique est disponible sur Render :
+
+🔗 https://agentmart.onrender.com
+
+Endpoints :
+• `GET /healthz` — santé de l'API
+• `POST /answer` — poser une question (nécessite `X-API-Key`)
+• `GET /wallet` — consulter le solde
+
+## Roadmap
+
+• Déploiement public avec HTTPS
+• Embeddings + recherche vectorielle (Qdrant/Pinecone)
+• Paiements réels (Stripe/Lightning) optionnels
+• Multi-agent runtime avec supervision
+• Rate limiter persistant (Redis)
+
 ## Troubleshooting
 
 Operational procedures belong in docs/runbook.md, including:
