@@ -1,5 +1,10 @@
 ﻿# AgentMart
 
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.116-009688?logo=fastapi&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-passing-brightgreen)
+![License](https://img.shields.io/badge/License-MIT-green.svg)
+
 A local prototype that sells cited answers to AI agents using simulated micro-payments. An agent asks a question, the system searches a local document corpus, returns an answer with its sources, verifies it with an LLM, and charges a small simulated fee only when appropriate. No real money or blockchain is used.
 
 ## What it does
