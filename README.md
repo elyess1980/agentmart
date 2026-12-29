@@ -106,6 +106,34 @@ Then open:
 
 Stop the server with Ctrl + C.
 
+## Run with Docker
+
+You can run AgentMart without installing Python or `uv` locally.
+
+Using Docker Compose (recommended):
+
+    docker compose up --build -d
+
+Then open:
+
+• Health check: http://127.0.0.1:8000/healthz
+• Interactive API documentation: http://127.0.0.1:8000/docs
+
+The SQLite database is persisted in a named Docker volume (`agentmart_db`) mounted at `/app/database`. To initialise the database and create a test buyer:
+
+    docker compose exec api python -m scripts.init_db
+
+Stop the container with:
+
+    docker compose down
+
+Or build and run with plain Docker:
+
+    docker build -t agentmart .
+    docker run --rm -p 8000:8000 agentmart
+
+An optional `.env` file is picked up automatically by `docker-compose.yml` if present.
+
 ## Run the demonstration
 
 Run the complete flow against a temporary in-memory database:

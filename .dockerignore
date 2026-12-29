@@ -1,0 +1,25 @@
+.git
+.gitignore
+.venv
+__pycache__
+*.py[cod]
+.pytest_cache
+.ruff_cache
+.mypy_cache
+
+# Secrets & local DB
+.env
+.env.*
+database/*.sqlite
+database/*.sqlite-*
+
+# Non-runtime files
+tests
+docs
+evals
+.vscode
+.idea
+*.md
+Dockerfile
+docker-compose.yml
+.dockerignore
